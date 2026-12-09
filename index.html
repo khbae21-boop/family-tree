@@ -1,0 +1,3103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나의 가족 족보 & 두 사람 한국 호칭 계산기</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard & Noto Sans KR Web Fonts -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Pretendard"', '"Noto Sans KR"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      overscroll-behavior: none;
+    }
+    /* 가계도 캔버스 도트 패턴 배경 */
+    .canvas-grid-bg {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    /* 인물 카드 호버 인터랙션 */
+    .person-card {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .person-card:hover {
+      transform: translateY(-2px);
+    }
+    /* 최단 경로 강조 점선 애니메이션 */
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+    .path-highlight-line {
+      stroke-dasharray: 8 4;
+      animation: dashFlow 1.1s linear infinite;
+    }
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ==================== 상단 헤더 네비게이션 ==================== -->
+  <header class="no-print bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 z-30 shadow-xs">
+    <!-- 좌측: 브랜드 로고 -->
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-sm ring-2 ring-amber-300/70 shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v5m0 0H6.5a1.5 1.5 0 00-1.5 1.5v3m7-4.5h5.5a1.5 1.5 0 011.5 1.5v3M9.5 4.5a2.5 2.5 0 115 0 2.5 2.5 0 01-5 0zM3 16.5a2 2 0 114 0 2 2 0 01-4 0zm14 0a2 2 0 114 0 2 2 0 01-4 0zM10 16.5a2 2 0 114 0 2 2 0 01-4 0zm2-7v5"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base font-extrabold text-slate-900 leading-tight tracking-tight">나의 가족 족보</h1>
+        <p class="text-[11px] text-slate-500 hidden lg:block">순서도 가계도 · 두 사람 한국 호칭 계산기</p>
+      </div>
+    </div>
+
+    <!-- 중앙: 본가(남자) / 처가(여자) 3단 구분 필터 -->
+    <div class="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200/90 shadow-inner order-3 xl:order-2 w-full xl:w-auto justify-center">
+      <button id="filterBtnAll" onclick="setFamilyFilter('all')" class="flex-1 xl:flex-none px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+        <span>전체 보기</span>
+        <span id="countAll" class="px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+      </button>
+      <button id="filterBtnBonga" onclick="setFamilyFilter('bonga')" class="flex-1 xl:flex-none px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-blue-700"></span>
+        <span>본가(남자)</span>
+        <span id="countBonga" class="px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+      </button>
+      <button id="filterBtnCheoga" onclick="setFamilyFilter('cheoga')" class="flex-1 xl:flex-none px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+        <span>처가(여자)</span>
+        <span id="countCheoga" class="px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+      </button>
+    </div>
+
+    <!-- 우측: 호칭 확인 모드, 가족 목록, 저장·내보내기, 초기화 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 order-2 xl:order-3">
+      <!-- 두 사람 호칭 확인 모드 토글 버튼 -->
+      <button id="btnCompareMode" onclick="toggleCompareMode()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-all shadow-xs bg-white hover:bg-violet-50 text-violet-700 border-violet-200">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+        </svg>
+        <span>호칭 확인</span>
+        <span id="compareModeDot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+      </button>
+
+      <!-- 전체 가족 목록 모달 버튼 -->
+      <button onclick="openFamilyListModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition-colors">
+        <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/>
+        </svg>
+        <span class="hidden sm:inline">가족 목록</span>
+      </button>
+
+      <!-- 저장·관리 드롭다운 -->
+      <div class="relative">
+        <button id="btnMoreMenu" onclick="toggleMoreMenu()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition-colors">
+          <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+          <span class="hidden md:inline">저장·내보내기</span>
+        </button>
+
+        <div id="moreMenuDropdown" class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 text-sm">
+          <div class="px-3.5 py-1.5 text-[11px] font-bold text-slate-400 uppercase">백업 및 이미지 저장</div>
+          <button onclick="exportJSON(); toggleMoreMenu(false);" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 font-medium">
+            <span>💾</span> <span>JSON 백업 저장 (사진포함)</span>
+          </button>
+          <button onclick="triggerImportJSON(); toggleMoreMenu(false);" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 font-medium">
+            <span>📂</span> <span>JSON 백업 불러오기</span>
+          </button>
+          <button onclick="exportPNG(); toggleMoreMenu(false);" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 font-medium">
+            <span>🖼️</span> <span>고화질 이미지 저장 (PNG)</span>
+          </button>
+        </div>
+        <input type="file" id="jsonFileInput" accept=".json" class="hidden" onchange="handleImportJSON(event)" />
+      </div>
+
+      <!-- 초기화 버튼 -->
+      <button onclick="confirmResetAll()" title="전체 가계도 초기화" class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs sm:text-sm font-bold transition-colors">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+        <span class="hidden sm:inline">초기화</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 메인 워크스페이스 ==================== -->
+  <div class="flex-1 flex relative overflow-hidden">
+
+    <!-- 가계도 인터랙티브 캔버스 영역 -->
+    <main id="canvasViewport" class="flex-1 relative overflow-hidden canvas-grid-bg cursor-grab active:cursor-grabbing">
+
+      <!-- [빈 가계도 상태] 나(본인) 등록 안내 카드 -->
+      <div id="emptyStateOverlay" class="hidden absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-50/75 backdrop-blur-[2px] cursor-default">
+        <div class="bg-white rounded-3xl shadow-xl border border-slate-200/90 max-w-md w-full p-7 sm:p-8 text-center space-y-5">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-lg ring-4 ring-emerald-100">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM3 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 019.374 21c-2.331 0-4.512-.645-6.374-1.766z"/>
+            </svg>
+          </div>
+          <div class="space-y-2">
+            <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">나만의 가족 족보 만들기</h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              먼저 <strong class="text-emerald-700">나(본인)</strong>를 등록하면 가계도 중앙에 첫 카드가 생성됩니다.<br/>
+              이후 카드를 클릭해 부모님·배우자·형제·자녀의 <strong>이름, 생일, 직업, 사진</strong>을 하나씩 추가하고 두 사람의 한국 호칭도 계산해 보세요.
+            </p>
+          </div>
+          <div class="pt-1 flex flex-col gap-2.5">
+            <button onclick="openCreateMeModal()" class="w-full py-3.5 px-5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+              <span>나(본인) 등록하고 가계도 시작하기</span>
+            </button>
+            <button onclick="triggerImportJSON()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+              기존 JSON 백업 파일 불러오기
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 팬/줌 변환 컨테이너 -->
+      <div id="canvasWorld" class="absolute top-0 left-0 origin-top-left will-change-transform">
+        <div id="generationBands" class="absolute top-0 left-0 pointer-events-none"></div>
+        <svg id="treeSvg" class="absolute top-0 left-0 pointer-events-none overflow-visible"></svg>
+        <div id="nodesLayer" class="absolute top-0 left-0"></div>
+      </div>
+
+      <!-- 좌측 상단: 상태 배지 & 두 사람 호칭 계산기 플로팅 패널 -->
+      <div id="topLeftHUD" class="no-print hidden absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[calc(100vw-24px)] sm:max-w-[404px]">
+        <!-- 안내 배지 -->
+        <div id="modeStatusBar" class="bg-white/95 backdrop-blur border border-slate-200/90 rounded-2xl px-3.5 py-2 shadow-sm flex items-center gap-2 text-xs text-slate-600 w-fit">
+          <span id="activeFilterStatusBadge" class="font-bold text-slate-800">전체 가족</span>
+          <span class="text-slate-300">|</span>
+          <span><strong id="visibleCountBadge" class="text-emerald-700 font-extrabold">0</strong>명</span>
+          <span class="text-slate-300">|</span>
+          <span id="modeHintText" class="text-slate-500">카드 클릭 시 가족 추가·편집</span>
+        </div>
+
+        <!-- ==================== 두 사람 호칭 계산기 플로팅 패널 ==================== -->
+        <div id="comparePanel" class="hidden bg-white/98 backdrop-blur-md border-2 border-violet-200 rounded-2xl shadow-xl overflow-hidden cursor-default" onclick="event.stopPropagation()">
+          <div class="px-4 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-base">🗣️</span>
+              <span class="text-xs font-extrabold tracking-tight">두 사람 한국 호칭 계산기</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="clearCompareSelection()" title="선택 초기화" class="px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-semibold transition-colors">초기화</button>
+              <button onclick="toggleCompareMode(false)" title="닫기" class="p-1 rounded-lg hover:bg-white/20 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-3.5 space-y-3 max-h-[65vh] overflow-y-auto">
+            <p class="text-[11px] text-slate-500 leading-snug">
+              가계도에서 <strong class="text-blue-600">인물 A</strong>와 <strong class="text-orange-600">인물 B</strong>를 차례로 클릭하거나 아래에서 직접 선택하세요.
+            </p>
+
+            <!-- 드롭다운 선택기 + A↔B 위치 바꾸기 -->
+            <div class="flex items-center gap-1.5">
+              <div class="flex-1 min-w-0">
+                <label class="block text-[10px] font-extrabold text-blue-600 mb-1">인물 A</label>
+                <select id="selectPersonA" onchange="onCompareDropdownChange()" class="w-full rounded-xl border border-blue-200 bg-blue-50/40 px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="">-- A 선택 --</option>
+                </select>
+              </div>
+
+              <button onclick="swapComparePeople()" title="A ↔ B 위치 바꾸기" class="mt-4 p-2 rounded-xl bg-slate-100 hover:bg-violet-100 text-slate-600 hover:text-violet-700 border border-slate-200 transition-colors shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
+              </button>
+
+              <div class="flex-1 min-w-0">
+                <label class="block text-[10px] font-extrabold text-orange-600 mb-1">인물 B</label>
+                <select id="selectPersonB" onchange="onCompareDropdownChange()" class="w-full rounded-xl border border-orange-200 bg-orange-50/40 px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500">
+                  <option value="">-- B 선택 --</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 양방향 호칭 계산 결과 영역 -->
+            <div id="compareResultArea" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 좌측 하단: 컬러 범례 및 서열 안내 -->
+      <div id="legendBar" class="no-print hidden absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur border border-slate-200/90 rounded-2xl px-3.5 py-2 shadow-sm flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] font-semibold text-slate-600">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 ring-2 ring-amber-300"></span>
+          <span>핵심가족</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-700"></span>
+          <span>본가(남자)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+          <span>처가(여자)</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-1.5 border-l border-slate-200 pl-3 text-slate-500">
+          <span>◀ 손위(왼쪽) · 손아래(오른쪽) ▶</span>
+        </div>
+      </div>
+
+      <!-- 우측 하단: 줌 & 화면 맞춤 컨트롤 -->
+      <div id="zoomControls" class="no-print hidden absolute bottom-3 right-3 z-20 flex items-center gap-1 bg-white/95 backdrop-blur border border-slate-200/90 rounded-2xl p-1.5 shadow-md">
+        <button onclick="fitToScreen()" title="전체 가계도 맞추기" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors">
+          화면 맞춤
+        </button>
+        <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+        <button onclick="zoomBy(-0.15)" title="축소" class="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-base">−</button>
+        <span id="zoomPercentLabel" class="text-xs font-bold text-slate-600 w-10 text-center">100%</span>
+        <button onclick="zoomBy(0.15)" title="확대" class="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-base">+</button>
+      </div>
+    </main>
+
+    <!-- ==================== 우측(모바일 하단 시트) 인물 상세 / 가족 추가 패널 ==================== -->
+    <aside id="detailPanel" class="no-print hidden fixed sm:static inset-x-0 bottom-0 sm:inset-auto max-h-[84vh] sm:max-h-none sm:h-full w-full sm:w-[396px] bg-white border-t sm:border-t-0 sm:border-l border-slate-200 shadow-2xl sm:shadow-none z-40 rounded-t-3xl sm:rounded-none flex flex-col">
+      <!-- 모바일 드래그 핸들 -->
+      <div class="sm:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5"></div>
+
+      <!-- 패널 헤더 -->
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 rounded-t-3xl sm:rounded-none">
+        <div class="flex items-center gap-2">
+          <span id="panelSideBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold">핵심가족</span>
+          <span id="panelMeBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">나 (본인)</span>
+        </div>
+        <button onclick="closeDetailPanel()" class="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-500 transition-colors" title="닫기">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- 패널 본문 -->
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+        <!-- 인물 프로필 사진 + 기본 정보 -->
+        <div class="flex items-center gap-4">
+          <div class="relative shrink-0">
+            <div id="panelPhotoWrapper" class="w-20 h-20 rounded-full overflow-hidden flex items-center justify-center text-2xl font-extrabold shadow-md ring-4 ring-slate-100 bg-slate-100"></div>
+            <button onclick="triggerPanelPhotoUpload()" title="사진 추가/변경" class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-slate-900 hover:bg-slate-700 text-white flex items-center justify-center shadow-md border-2 border-white transition-transform hover:scale-105">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/></svg>
+            </button>
+            <input type="file" id="panelPhotoInput" accept="image/*" class="hidden" onchange="handlePanelPhotoChange(event)" />
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="panelName" class="text-xl font-extrabold text-slate-900 truncate">-</h2>
+              <span id="panelGenderBadge" class="text-[11px] px-2 py-0.5 rounded-md font-bold">남성</span>
+            </div>
+            <p id="panelBirthInfo" class="text-xs text-slate-500 mt-1">생년월일 미입력</p>
+            <div id="panelJobRow" class="mt-1.5 flex items-center gap-1.5">
+              <span id="panelJobBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">💼 직업 미입력</span>
+            </div>
+            <div class="flex items-center gap-1.5 mt-2">
+              <button onclick="triggerPanelPhotoUpload()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors">
+                사진 변경
+              </button>
+              <button id="btnRemovePanelPhoto" onclick="removePanelPhoto()" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-semibold transition-colors">
+                사진 삭제
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 빠른 호칭 비교 시작 버튼 -->
+        <button onclick="startCompareWithSelected()" class="w-full py-2.5 px-3.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-xs font-bold transition-colors flex items-center justify-center gap-2">
+          <span>🗣️</span>
+          <span>이 사람과 다른 가족의 호칭 확인하기</span>
+        </button>
+
+        <!-- 형제 서열 위치 미세 조정 (형제가 2명 이상일 때만 표시) -->
+        <div id="siblingOrderAdjustBox" class="hidden bg-amber-50/70 rounded-2xl p-3.5 border border-amber-200/80 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-amber-900">형제 서열 위치 조정</span>
+            <span id="siblingRankLabel" class="text-[11px] font-bold text-amber-700 bg-white px-2 py-0.5 rounded-full border border-amber-200">1번째 / 총 2명</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnMoveSiblingLeft" onclick="moveSelectedSiblingOrder(-1)" class="py-2 px-2.5 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+              ◀ 더 위 (왼쪽)
+            </button>
+            <button id="btnMoveSiblingRight" onclick="moveSelectedSiblingOrder(1)" class="py-2 px-2.5 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+              ▶ 더 아래 (오른쪽)
+            </button>
+          </div>
+          <p class="text-[10.5px] text-amber-800/80 leading-snug">
+            배우자(남편/부인)를 추가해도 형제 부부 단위의 좌우 서열은 유지됩니다.
+          </p>
+        </div>
+
+        <!-- 가계 구분 즉시 변경 -->
+        <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold text-slate-500">가계 구분</span>
+            <span class="text-[10px] text-slate-400">상단 필터 분류 기준</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="btnSideBonga" onclick="updateSelectedFamilySide('bonga')" class="py-1.5 px-2 rounded-xl text-xs font-bold border transition-all">본가(남자)</button>
+            <button id="btnSideCommon" onclick="updateSelectedFamilySide('common')" class="py-1.5 px-2 rounded-xl text-xs font-bold border transition-all">핵심가족</button>
+            <button id="btnSideCheoga" onclick="updateSelectedFamilySide('cheoga')" class="py-1.5 px-2 rounded-xl text-xs font-bold border transition-all">처가(여자)</button>
+          </div>
+        </div>
+
+        <!-- 이 인물 기준으로 가족 추가 (5개 전용 버튼) -->
+        <div>
+          <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2.5">이 인물 기준으로 가족 추가</h3>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnAddFather" onclick="openRelativeAddModal('father')" class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 text-left transition-all">
+              <span class="text-lg">👨</span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">+ 아버지 추가</div>
+                <div class="text-[10px] text-slate-500">부친 등록</div>
+              </div>
+            </button>
+            <button id="btnAddMother" onclick="openRelativeAddModal('mother')" class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/50 text-left transition-all">
+              <span class="text-lg">👩</span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">+ 어머니 추가</div>
+                <div class="text-[10px] text-slate-500">모친 등록</div>
+              </div>
+            </button>
+            <button id="btnAddSpouse" onclick="openRelativeAddModal('spouse')" class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 text-left transition-all">
+              <span class="text-lg">💍</span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">+ 배우자 추가</div>
+                <div class="text-[10px] text-slate-500">부인 / 남편</div>
+              </div>
+            </button>
+            <button id="btnAddSibling" onclick="openRelativeAddModal('sibling')" class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-sky-400 hover:bg-sky-50/50 text-left transition-all">
+              <span class="text-lg">👫</span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">+ 형제/자매 추가</div>
+                <div class="text-[10px] text-slate-500">손위(좌) / 손아래(우)</div>
+              </div>
+            </button>
+            <button id="btnAddChild" onclick="openRelativeAddModal('child')" class="col-span-2 flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-left transition-all">
+              <span class="text-lg">👶</span>
+              <div>
+                <div class="text-xs font-bold text-slate-800">+ 자녀 추가</div>
+                <div class="text-[10px] text-slate-500">아들 또는 딸 등록 (배우자가 있으면 공동 자녀로 연결)</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 메모 -->
+        <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
+          <div class="text-[11px] font-bold text-slate-400 mb-1">메모</div>
+          <p id="panelMemoText" class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">등록된 메모가 없습니다.</p>
+        </div>
+      </div>
+
+      <!-- 패널 하단: 정보 수정 / 삭제 -->
+      <div class="p-4 border-t border-slate-100 bg-slate-50/80 flex items-center gap-2">
+        <button onclick="openEditModal()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors">
+          정보 수정
+        </button>
+        <button id="btnDeletePerson" onclick="confirmDeleteSelected()" class="py-2.5 px-4 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold transition-colors">
+          삭제
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ==================== 모달 1: 인물 등록 / 추가 / 수정 ==================== -->
+  <div id="personModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+        <div>
+          <h3 id="modalTitle" class="text-base font-extrabold text-slate-900">인물 등록</h3>
+          <p id="modalSubtitle" class="text-xs text-slate-500 mt-0.5">정보를 직접 입력해 주세요.</p>
+        </div>
+        <button onclick="closePersonModal()" class="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-400 hover:text-slate-600">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="personForm" onsubmit="handlePersonFormSubmit(event)" class="p-6 space-y-4 overflow-y-auto">
+        <!-- 프로필 사진 업로더 -->
+        <div class="flex items-center gap-4 bg-slate-50 rounded-2xl p-3 border border-slate-200/80">
+          <div id="modalPhotoPreview" class="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center bg-white border-2 border-slate-200 text-xl font-bold text-slate-400 shrink-0 shadow-xs">
+            📷
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold text-slate-800">프로필 사진 (선택)</div>
+            <p class="text-[11px] text-slate-500 mt-0.5">240×240 정사각형 자동 크롭·압축</p>
+            <div class="flex items-center gap-2 mt-2">
+              <button type="button" onclick="document.getElementById('modalPhotoInput').click()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-semibold transition-colors">
+                사진 선택
+              </button>
+              <button type="button" id="btnClearModalPhoto" onclick="clearModalPhoto()" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-semibold transition-colors">
+                삭제
+              </button>
+            </div>
+            <input type="file" id="modalPhotoInput" accept="image/*" class="hidden" onchange="handleModalPhotoChange(event)" />
+          </div>
+        </div>
+
+        <!-- 형제 서열 선택 (손윗사람 vs 손아래사람) -->
+        <div id="siblingOrderWrapper" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">
+            형제 서열 및 좌우 위치 <span class="text-rose-500">*</span>
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="siblingOrder" value="older" class="peer sr-only" checked />
+              <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50 text-center transition-all">
+                <div class="text-xs font-extrabold text-slate-800 peer-checked:text-blue-800">◀ 손윗사람 (왼쪽)</div>
+                <div class="text-[10.5px] text-slate-500 mt-0.5">형 · 오빠 · 누나 · 언니</div>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="siblingOrder" value="younger" class="peer sr-only" />
+              <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 text-center transition-all">
+                <div class="text-xs font-extrabold text-slate-800 peer-checked:text-emerald-800">손아래사람 (오른쪽) ▶</div>
+                <div class="text-[10.5px] text-slate-500 mt-0.5">남동생 · 여동생</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 이름 -->
+        <div>
+          <label for="inputName" class="block text-xs font-bold text-slate-700 mb-1.5">이름 <span class="text-rose-500">*</span></label>
+          <input id="inputName" type="text" required placeholder="예: 홍길동" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <!-- 성별 -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">성별 <span class="text-rose-500">*</span></label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="gender" value="M" class="peer sr-only" checked />
+              <div class="py-2.5 rounded-xl border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50 text-center text-xs font-bold text-slate-600 peer-checked:text-blue-700">남성 (♂)</div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="gender" value="F" class="peer sr-only" />
+              <div class="py-2.5 rounded-xl border border-slate-200 peer-checked:border-rose-500 peer-checked:bg-rose-50 text-center text-xs font-bold text-slate-600 peer-checked:text-rose-700">여성 (♀)</div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 생년월일 + 음력 체크 -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="inputBirthDate" class="text-xs font-bold text-slate-700">생년월일 (선택)</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-600">
+              <input id="inputIsLunar" type="checkbox" class="rounded text-emerald-600 focus:ring-emerald-500" />
+              <span>음력</span>
+            </label>
+          </div>
+          <input id="inputBirthDate" type="date" max="2035-12-31" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <!-- 직업 (자유 입력) -->
+        <div>
+          <label for="inputJob" class="block text-xs font-bold text-slate-700 mb-1.5">직업 (선택)</label>
+          <input id="inputJob" type="text" placeholder="예: 소프트웨어 개발자, 교사, 자영업, 대학생 등" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <!-- 가계 구분 선택 -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">가계 구분</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <label class="cursor-pointer">
+              <input type="radio" name="familySide" value="bonga" class="peer sr-only" />
+              <div class="py-2 rounded-xl border border-slate-200 peer-checked:border-blue-700 peer-checked:bg-blue-50 text-center text-xs font-bold text-slate-600 peer-checked:text-blue-800">본가(남자)</div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="familySide" value="common" class="peer sr-only" checked />
+              <div class="py-2 rounded-xl border border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 text-center text-xs font-bold text-slate-600 peer-checked:text-emerald-800">핵심가족</div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="familySide" value="cheoga" class="peer sr-only" />
+              <div class="py-2 rounded-xl border border-slate-200 peer-checked:border-rose-500 peer-checked:bg-rose-50 text-center text-xs font-bold text-slate-600 peer-checked:text-rose-700">처가(여자)</div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 메모 -->
+        <div>
+          <label for="inputMemo" class="block text-xs font-bold text-slate-700 mb-1.5">메모 (선택)</label>
+          <input id="inputMemo" type="text" placeholder="예: 서울 거주, 연락처, 특이사항 등" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <div class="pt-1 flex items-center justify-end gap-2">
+          <button type="button" onclick="closePersonModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">취소</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 모달 2: 전체 가족 목록 & 직업·호칭 요약 ==================== -->
+  <div id="familyListModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden border border-slate-200">
+      <!-- 모달 헤더 -->
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/90">
+        <div>
+          <h3 class="text-base sm:text-lg font-extrabold text-slate-900">전체 가족 목록 · 직업 & 나 기준 호칭</h3>
+          <p class="text-xs text-slate-500 mt-0.5">이름, 직업, 호칭으로 검색하고 항목을 클릭하면 가계도에서 해당 인물로 바로 이동합니다.</p>
+        </div>
+        <button onclick="closeFamilyListModal()" class="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-400 hover:text-slate-600">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- 검색 바 -->
+      <div class="px-5 sm:px-6 py-3 border-b border-slate-100 bg-white flex flex-wrap items-center gap-2.5">
+        <div class="relative flex-1 min-w-[200px]">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
+          </svg>
+          <input id="familyListSearchInput" type="text" oninput="renderFamilyListTable()" placeholder="이름, 직업, 호칭, 가계(본가/처가) 검색..." class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div id="familyListCountLabel" class="text-xs font-bold text-slate-500 px-2">총 0명</div>
+      </div>
+
+      <!-- 목록 본문 -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div id="familyListTableContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 모달 3: 커스텀 확인 대화상자 ==================== -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-slate-200">
+      <h3 id="confirmTitle" class="text-base font-extrabold text-slate-900">확인</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600 mt-2 leading-relaxed"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">취소</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 토스트 알림 ==================== -->
+  <div id="toastContainer" class="no-print fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2 items-center"></div>
+
+  <script>
+    /* =========================================================================
+       1. 전역 상태 및 레이아웃 상수
+       ========================================================================= */
+    const STORAGE_KEY = 'korean_family_tree_v5_complete';
+
+    const CARD_W = 224;
+    const CARD_H = 116;
+    const COUPLE_GAP = 42;
+    const UNIT_GAP = 48;
+    const GEN_GAP = 112;
+    const ROW_H = CARD_H + GEN_GAP;
+    const CANVAS_PAD_X = 260;
+    const CANVAS_PAD_Y = 120;
+
+    // 핵심 데이터 (샘플 없이 빈 배열로 시작)
+    let familyData = [];
+    let activeFilter = 'all';        // 'all' | 'bonga' | 'cheoga'
+    let selectedPersonId = null;     // 상세 패널에 열린 인물
+    let genMap = new Map();          // personId -> generation number
+    let layoutResult = null;
+
+    // 두 사람 호칭 계산기 상태
+    let compareMode = false;
+    let compareA = null;
+    let compareB = null;
+    let highlightedEdgeKeys = new Set();
+    let highlightedNodeIds = new Set();
+
+    // 모달 임시 컨텍스트
+    let modalContext = {
+      mode: 'createMe',    // 'createMe' | 'relative' | 'edit'
+      targetId: null,
+      relationType: null,  // 'father' | 'mother' | 'spouse' | 'sibling' | 'child'
+      photoDataUrl: null,
+    };
+
+    // 캔버스 팬/줌 상태
+    let viewState = {
+      x: 0,
+      y: 0,
+      scale: 0.95,
+      isDragging: false,
+      startX: 0,
+      startY: 0,
+      moved: false,
+    };
+
+    /* =========================================================================
+       2. 데이터 유틸리티, 서열 정규화 및 로컬 저장소
+       ========================================================================= */
+    function getPerson(id) {
+      return familyData.find((p) => p.id === id) || null;
+    }
+
+    function getRootPerson() {
+      return familyData.find((p) => p.isMe) || familyData[0] || null;
+    }
+
+    function generateId(prefix = 'p') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    // 형제 그룹 내 orderIndex를 0, 10, 20, ... 으로 정규화
+    function normalizeSiblingGroupOrder(groupId) {
+      if (!groupId) return;
+      const members = familyData
+        .filter((p) => p.siblingGroupId === groupId)
+        .sort((a, b) => a.orderIndex - b.orderIndex);
+      members.forEach((m, idx) => {
+        m.orderIndex = idx * 10;
+      });
+    }
+
+    function getSiblingGroupMembers(personId) {
+      const p = getPerson(personId);
+      if (!p) return [];
+      const groupMembers = familyData.filter((other) => {
+        if (other.id === p.id) return true;
+        const sameGroup = p.siblingGroupId && other.siblingGroupId === p.siblingGroupId;
+        const shareF = p.fatherId && other.fatherId && p.fatherId === other.fatherId;
+        const shareM = p.motherId && other.motherId && p.motherId === other.motherId;
+        const explicit = (p.siblingIds && p.siblingIds.includes(other.id)) || (other.siblingIds && other.siblingIds.includes(p.id));
+        return sameGroup || shareF || shareM || explicit;
+      });
+      return groupMembers.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+    }
+
+    function getSiblingsOf(personId) {
+      return getSiblingGroupMembers(personId).filter((other) => other.id !== personId);
+    }
+
+    function getChildrenOf(personId) {
+      return familyData
+        .filter((other) => other.fatherId === personId || other.motherId === personId)
+        .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+    }
+
+    // 데이터 마이그레이션 및 필드 보정 (구버전 JSON 호환)
+    function sanitizeFamilyList(arr) {
+      const sanitized = arr.map((p, idx) => ({
+        ...p,
+        photo: p.photo || null,
+        job: typeof p.job === 'string' ? p.job.trim() : '',
+        birthDate: p.birthDate || (p.birthYear ? `${p.birthYear}-01-01` : ''),
+        isLunar: Boolean(p.isLunar),
+        siblingIds: Array.isArray(p.siblingIds) ? p.siblingIds : [],
+        siblingGroupId: p.siblingGroupId || null,
+        orderIndex: typeof p.orderIndex === 'number' ? p.orderIndex : (typeof p.birthOrder === 'number' ? p.birthOrder * 10 : idx * 10),
+        isSpouseIn: Boolean(p.isSpouseIn),
+        familySide: p.familySide || 'common',
+      }));
+
+      const parentGroupMap = new Map();
+      for (const p of sanitized) {
+        if (p.fatherId || p.motherId) {
+          const pKey = `${p.fatherId || ''}|${p.motherId || ''}`;
+          if (!parentGroupMap.has(pKey)) {
+            parentGroupMap.set(pKey, p.siblingGroupId || generateId('sg'));
+          }
+          p.siblingGroupId = parentGroupMap.get(pKey);
+        } else if (!p.siblingGroupId) {
+          const linked = sanitized.find((o) => o.siblingGroupId && p.siblingIds.includes(o.id));
+          p.siblingGroupId = linked ? linked.siblingGroupId : generateId('sg');
+        }
+      }
+      return sanitized;
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(familyData));
+        return true;
+      } catch (e) {
+        console.error('저장 오류:', e);
+        showToast('브라우저 저장 용량이 부족합니다. JSON 백업을 권장합니다.');
+        return false;
+      }
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            familyData = sanitizeFamilyList(parsed);
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('데이터 로드 오류:', e);
+      }
+      familyData = [];
+    }
+
+    // 240x240 정사각형 중앙 크롭 + JPEG 압축
+    function processImageFileToDataURL(file, size = 240, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) {
+          reject(new Error('이미지 파일만 업로드할 수 있습니다.'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext('2d');
+              const minSide = Math.min(img.width, img.height);
+              const sx = (img.width - minSide) / 2;
+              const sy = (img.height - minSide) / 2;
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, size, size);
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            } catch (err) {
+              reject(err);
+            }
+          };
+          img.onerror = () => reject(new Error('이미지를 불러올 수 없습니다.'));
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => reject(new Error('파일을 읽는 중 오류가 발생했습니다.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // 생년월일 포맷 & 만 나이 계산
+    function formatBirthDisplay(p) {
+      if (!p.birthDate) return '';
+      const parts = p.birthDate.split('-');
+      if (parts.length !== 3) return p.birthDate;
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      const d = parseInt(parts[2], 10);
+      const today = new Date();
+      let age = today.getFullYear() - y;
+      const beforeBirthday = (today.getMonth() + 1 < m) || ((today.getMonth() + 1 === m) && (today.getDate() < d));
+      if (beforeBirthday) age--;
+      const lunarTag = p.isLunar ? '(음)' : '';
+      const ageStr = age >= 0 && age < 150 ? ` · 만 ${age}세` : '';
+      return `${parts[0]}.${parts[1]}.${parts[2]}${lunarTag}${ageStr}`;
+    }
+
+    function formatBirthShort(p) {
+      if (!p.birthDate) return '생일 미입력';
+      const parts = p.birthDate.split('-');
+      if (parts.length !== 3) return p.birthDate;
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      const d = parseInt(parts[2], 10);
+      const today = new Date();
+      let age = today.getFullYear() - y;
+      if ((today.getMonth() + 1 < m) || ((today.getMonth() + 1 === m) && (today.getDate() < d))) age--;
+      const ageStr = age >= 0 && age < 150 ? ` (${age}세)` : '';
+      return `${parts[0]}.${parts[1]}.${parts[2]}${p.isLunar ? '음' : ''}${ageStr}`;
+    }
+
+    // a가 b보다 손위인지 판별 (같은 형제 그룹이면 orderIndex 우선, 그 외 생년월일 비교)
+    function isOlderThan(a, b) {
+      if (!a || !b) return false;
+      const sameSibGroup =
+        (a.siblingGroupId && a.siblingGroupId === b.siblingGroupId) ||
+        (a.fatherId && a.fatherId === b.fatherId) ||
+        (a.motherId && a.motherId === b.motherId);
+
+      if (sameSibGroup && a.orderIndex !== b.orderIndex) {
+        return a.orderIndex < b.orderIndex;
+      }
+      if (a.birthDate && b.birthDate && a.birthDate !== b.birthDate) {
+        return a.birthDate < b.birthDate;
+      }
+      return (a.orderIndex ?? 0) < (b.orderIndex ?? 0);
+    }
+
+    function getFamilySideMeta(side) {
+      if (side === 'cheoga') {
+        return { label: '처가(여자)', shortLabel: '처가', badgeClass: 'bg-rose-100 text-rose-700 border border-rose-200' };
+      }
+      if (side === 'bonga') {
+        return { label: '본가(남자)', shortLabel: '본가', badgeClass: 'bg-blue-100 text-blue-800 border border-blue-200' };
+      }
+      return { label: '핵심가족', shortLabel: '핵심', badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200' };
+    }
+
+    function getVisiblePeople() {
+      if (activeFilter === 'all') return familyData;
+      if (activeFilter === 'bonga') {
+        return familyData.filter((p) => p.familySide === 'bonga' || p.familySide === 'common');
+      }
+      if (activeFilter === 'cheoga') {
+        return familyData.filter((p) => p.familySide === 'cheoga' || p.familySide === 'common');
+      }
+      return familyData;
+    }
+
+    /* =========================================================================
+       3. 임의의 두 인물(A, B) 간 BFS 최단 경로 탐색 & 한국 호칭 계산 엔진
+       ========================================================================= */
+    function findShortestPath(startId, endId) {
+      if (!startId || !endId) return null;
+      if (startId === endId) return { steps: [], genDiff: 0 };
+
+      const queue = [{ id: startId, steps: [], genDiff: 0 }];
+      const visited = new Set([startId]);
+
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        const p = getPerson(curr.id);
+        if (!p) continue;
+
+        const neighbors = [];
+        if (p.fatherId && getPerson(p.fatherId)) neighbors.push({ id: p.fatherId, type: 'F', dg: -1 });
+        if (p.motherId && getPerson(p.motherId)) neighbors.push({ id: p.motherId, type: 'M', dg: -1 });
+        if (p.spouseId && getPerson(p.spouseId)) neighbors.push({ id: p.spouseId, type: 'S', dg: 0 });
+        for (const sib of getSiblingsOf(p.id)) neighbors.push({ id: sib.id, type: 'B', dg: 0 });
+        for (const ch of getChildrenOf(p.id)) neighbors.push({ id: ch.id, type: 'C', dg: 1 });
+
+        for (const nb of neighbors) {
+          if (visited.has(nb.id)) continue;
+          const nextSteps = [...curr.steps, { type: nb.type, fromId: curr.id, toId: nb.id }];
+          const nextGen = curr.genDiff + nb.dg;
+          if (nb.id === endId) {
+            return { steps: nextSteps, genDiff: nextGen };
+          }
+          visited.add(nb.id);
+          queue.push({ id: nb.id, steps: nextSteps, genDiff: nextGen });
+        }
+      }
+      return null;
+    }
+
+    function buildPathDescription(personA, steps) {
+      if (!steps || steps.length === 0) return '본인';
+      const parts = [personA.name];
+      for (const s of steps) {
+        const from = getPerson(s.fromId);
+        const to = getPerson(s.toId);
+        if (!to) continue;
+        if (s.type === 'F') parts.push('아버지');
+        else if (s.type === 'M') parts.push('어머니');
+        else if (s.type === 'S') parts.push(to.gender === 'M' ? '남편' : '아내(부인)');
+        else if (s.type === 'C') parts.push(to.gender === 'M' ? '아들' : '딸');
+        else if (s.type === 'B') {
+          const older = isOlderThan(to, from);
+          if (older) parts.push(from.gender === 'M' ? (to.gender === 'M' ? '형' : '누나') : (to.gender === 'M' ? '오빠' : '언니'));
+          else parts.push(to.gender === 'M' ? '남동생' : '여동생');
+        }
+      }
+      return parts.join('의 ');
+    }
+
+    function calculateKoreanKinship(personA, personB) {
+      if (!personA || !personB) return null;
+      if (personA.id === personB.id) {
+        return {
+          found: true,
+          callTerm: '나 (본인)',
+          refTerm: '본인',
+          chonsu: '본인',
+          pathDesc: '동일한 인물입니다.',
+          steps: [],
+        };
+      }
+
+      const result = findShortestPath(personA.id, personB.id);
+      if (!result) {
+        return {
+          found: false,
+          callTerm: '연결 안 됨',
+          refTerm: '관계 없음',
+          chonsu: '-',
+          pathDesc: '두 사람 사이에 연결된 가족 경로가 없습니다.',
+          steps: [],
+        };
+      }
+
+      const { steps, genDiff } = result;
+      const code = steps.map((s) => s.type).join('');
+      const aM = personA.gender === 'M';
+      const bM = personB.gender === 'M';
+      const pathDesc = buildPathDescription(personA, steps);
+
+      let callTerm = '';
+      let refTerm = '';
+      let chonsu = '';
+
+      if (code === 'S') {
+        callTerm = '여보 / 당신';
+        refTerm = bM ? '남편 (신랑)' : '아내 (부인)';
+        chonsu = '부부 (무촌)';
+      } else if (code === 'F') {
+        callTerm = '아버지 / 아빠'; refTerm = '아버지 (부친)'; chonsu = '1촌';
+      } else if (code === 'M') {
+        callTerm = '어머니 / 엄마'; refTerm = '어머니 (모친)'; chonsu = '1촌';
+      } else if (code === 'FF') {
+        callTerm = '할아버지'; refTerm = '친할아버지 (조부)'; chonsu = '2촌';
+      } else if (code === 'FM') {
+        callTerm = '할머니'; refTerm = '친할머니 (조모)'; chonsu = '2촌';
+      } else if (code === 'MF') {
+        callTerm = '외할아버지'; refTerm = '외할아버지 (외조부)'; chonsu = '2촌';
+      } else if (code === 'MM') {
+        callTerm = '외할머니'; refTerm = '외할머니 (외조모)'; chonsu = '2촌';
+      } else if (/^[FM]{3}$/.test(code)) {
+        const isOuter = code.startsWith('M');
+        callTerm = (isOuter ? '외' : '') + (bM ? '증조할아버지' : '증조할머니');
+        refTerm = (isOuter ? '외' : '') + (bM ? '증조부' : '증조모');
+        chonsu = '3촌';
+      } else if (/^[FM]{4}$/.test(code)) {
+        callTerm = bM ? '고조할아버지' : '고조할머니';
+        refTerm = bM ? '고조부' : '고조모';
+        chonsu = '4촌';
+      } else if (code === 'C') {
+        callTerm = `${personB.name}아/야`;
+        refTerm = bM ? '아들' : '딸';
+        chonsu = '1촌';
+      } else if (code === 'CC') {
+        const midChild = getPerson(steps[0].toId);
+        const isOuter = midChild && midChild.gender === 'F';
+        callTerm = `${personB.name}아/야`;
+        refTerm = isOuter ? (bM ? '외손자' : '외손녀') : (bM ? '손자' : '손녀');
+        chonsu = '2촌';
+      } else if (code === 'CCC') {
+        callTerm = `${personB.name}아/야`;
+        refTerm = bM ? '증손자' : '증손녀';
+        chonsu = '3촌';
+      } else if (code === 'B') {
+        const older = isOlderThan(personB, personA);
+        chonsu = '2촌';
+        if (older) {
+          callTerm = aM ? (bM ? '형' : '누나') : (bM ? '오빠' : '언니');
+          refTerm = callTerm;
+        } else {
+          callTerm = `${personB.name}아/야`;
+          refTerm = bM ? '남동생' : '여동생';
+        }
+      } else if (code === 'BS') {
+        const sib = getPerson(steps[0].toId);
+        const sibOlder = isOlderThan(sib, personA);
+        const sibM = sib.gender === 'M';
+        chonsu = '인척 (2촌 배우자)';
+        if (aM) {
+          if (sibM && sibOlder) { callTerm = '형수님'; refTerm = '형수'; }
+          else if (sibM && !sibOlder) { callTerm = '제수씨'; refTerm = '제수'; }
+          else if (!sibM && sibOlder) { callTerm = '매형'; refTerm = '매형 (자형)'; }
+          else { callTerm = '매제 / 매부 / O서방'; refTerm = '매제 (매부)'; }
+        } else {
+          if (sibM && sibOlder) { callTerm = '새언니 / 올케언니'; refTerm = '올케'; }
+          else if (sibM && !sibOlder) { callTerm = '올케'; refTerm = '올케'; }
+          else if (!sibM && sibOlder) { callTerm = '형부'; refTerm = '형부'; }
+          else { callTerm = '제부 / O서방'; refTerm = '제부'; }
+        }
+      } else if (code === 'SF') {
+        chonsu = '인척 (배우자 부모)';
+        if (aM) { callTerm = '장인어른 / 아버님'; refTerm = '장인 (빙부)'; }
+        else { callTerm = '아버님'; refTerm = '시아버지 (시부)'; }
+      } else if (code === 'SM') {
+        chonsu = '인척 (배우자 부모)';
+        if (aM) { callTerm = '장모님 / 어머님'; refTerm = '장모 (빙모)'; }
+        else { callTerm = '어머님'; refTerm = '시어머니 (시모)'; }
+      } else if (code === 'SFF' || code === 'SFM' || code === 'SMF' || code === 'SMM') {
+        chonsu = '인척 (배우자 조부모)';
+        callTerm = bM ? '할아버님' : '할머님';
+        refTerm = aM ? (bM ? '처조부 (처할아버지)' : '처조모 (처할머니)') : (bM ? '시조부 (시할아버지)' : '시조모 (시할머니)');
+      } else if (code === 'SB') {
+        const spouse = getPerson(steps[0].toId);
+        const older = isOlderThan(personB, spouse);
+        chonsu = '인척 (배우자 형제)';
+        if (aM) {
+          if (bM && older) { callTerm = '형님'; refTerm = '큰처남 (손위 처남)'; }
+          else if (bM && !older) { callTerm = '처남'; refTerm = '처남'; }
+          else if (!bM && older) { callTerm = '처형'; refTerm = '처형'; }
+          else { callTerm = '처제'; refTerm = '처제'; }
+        } else {
+          if (bM && older) { callTerm = '아주버님'; refTerm = '아주버님 (시숙)'; }
+          else if (bM && !older) {
+            const married = Boolean(personB.spouseId);
+            callTerm = married ? '서방님' : '도련님';
+            refTerm = married ? '서방님 (기혼 시동생)' : '도련님 (미혼 시동생)';
+          } else if (!bM && older) { callTerm = '형님'; refTerm = '형님 (손위 시누이)'; }
+          else { callTerm = '아가씨'; refTerm = '아가씨 (손아래 시누이)'; }
+        }
+      } else if (code === 'SBS') {
+        const spouse = getPerson(steps[0].toId);
+        const inlawSib = getPerson(steps[1].toId);
+        const older = isOlderThan(inlawSib, spouse);
+        chonsu = '인척 (동서/처남댁)';
+        if (aM) {
+          if (inlawSib.gender === 'M') {
+            callTerm = older ? '아주머니' : '처남댁';
+            refTerm = '처남댁';
+          } else {
+            callTerm = older ? '형님' : '동서 / O서방';
+            refTerm = older ? '큰동서 (손위 동서)' : '아랫동서';
+          }
+        } else {
+          if (inlawSib.gender === 'M') {
+            callTerm = older ? '형님' : '동서';
+            refTerm = older ? '큰동서 (형님)' : '작은동서';
+          } else {
+            callTerm = older ? '아주버님' : '서방님';
+            refTerm = '시매부 (고모부/서방님)';
+          }
+        }
+      } else if (code === 'CS') {
+        const child = getPerson(steps[0].toId);
+        chonsu = '인척 (자녀 배우자)';
+        if (child.gender === 'M') { callTerm = '새아가 / 아가'; refTerm = '며느리 (자부)'; }
+        else { callTerm = 'O서방'; refTerm = '사위'; }
+      } else if (code === 'FB') {
+        const dad = getPerson(steps[0].toId);
+        const older = isOlderThan(personB, dad);
+        chonsu = '3촌';
+        if (bM) {
+          if (older) { callTerm = '큰아버지'; refTerm = '큰아버지 (백부)'; }
+          else { callTerm = personB.spouseId ? '작은아버지' : '삼촌'; refTerm = '작은아버지 / 삼촌 (숙부)'; }
+        } else {
+          callTerm = older ? '큰고모' : '고모';
+          refTerm = '고모';
+        }
+      } else if (code === 'MB') {
+        chonsu = '3촌';
+        if (bM) { callTerm = '외삼촌'; refTerm = '외삼촌 (외숙부)'; }
+        else { callTerm = '이모'; refTerm = '이모'; }
+      } else if (code === 'FBS') {
+        const dad = getPerson(steps[0].toId);
+        const uncleOrAunt = getPerson(steps[1].toId);
+        const older = isOlderThan(uncleOrAunt, dad);
+        chonsu = '인척 (3촌 배우자)';
+        if (uncleOrAunt.gender === 'M') {
+          if (older) { callTerm = '큰어머니'; refTerm = '큰어머니 (백모)'; }
+          else { callTerm = '작은어머니 / 숙모'; refTerm = '숙모'; }
+        } else {
+          callTerm = '고모부'; refTerm = '고모부';
+        }
+      } else if (code === 'MBS') {
+        const rel = getPerson(steps[1].toId);
+        chonsu = '인척 (3촌 배우자)';
+        if (rel.gender === 'M') { callTerm = '외숙모'; refTerm = '외숙모'; }
+        else { callTerm = '이모부'; refTerm = '이모부'; }
+      } else if (code === 'BC') {
+        chonsu = '3촌';
+        callTerm = `${personB.name}아/야`;
+        refTerm = bM ? '조카' : '조카딸';
+      } else if (code === 'SBC') {
+        chonsu = '인척 (조카)';
+        callTerm = `${personB.name}아/야`;
+        refTerm = bM ? '처조카 / 시조카' : '처조카딸 / 시조카딸';
+      } else if (code === 'FBC' || code === 'MBC') {
+        const p3 = getPerson(steps[1].toId);
+        const isPat = code.startsWith('F');
+        const older = isOlderThan(personB, personA);
+        const sibTerm = older ? (aM ? (bM ? '형' : '누나') : (bM ? '오빠' : '언니')) : '동생';
+        const prefix = isPat ? (p3.gender === 'M' ? '친사촌' : '고종사촌') : (p3.gender === 'M' ? '외사촌' : '이종사촌');
+        chonsu = '4촌';
+        callTerm = older ? sibTerm : `${personB.name}아/야`;
+        refTerm = `${prefix} (${prefix.replace('친', '')}${sibTerm})`;
+      } else if (code === 'CSF' || code === 'CSM' || code === 'BSF' || code === 'BSM') {
+        chonsu = '사돈 (인척)';
+        callTerm = bM ? '사돈어른 / 바깥사돈' : '사돈어른 / 안사돈';
+        refTerm = '사돈';
+      } else if (code === 'SFB' || code === 'SMB') {
+        chonsu = '인척';
+        if (code === 'SFB') {
+          callTerm = bM ? (aM ? '처삼촌 / 큰아버님' : '시삼촌 / 큰아버님') : (aM ? '처고모님' : '시고모님');
+          refTerm = callTerm;
+        } else {
+          callTerm = bM ? '외삼촌 / 외숙부님' : '이모님';
+          refTerm = aM ? '처가 친척' : '시가 친척';
+        }
+      } else {
+        const hasInlaw = code.includes('S');
+        let chonNum = 0;
+        for (const s of steps) {
+          if (s.type === 'F' || s.type === 'M' || s.type === 'C') chonNum += 1;
+          else if (s.type === 'B') chonNum += 2;
+        }
+        chonsu = hasInlaw ? `인척 (약 ${chonNum}촌 거리)` : `${chonNum}촌`;
+        if (genDiff <= -2) {
+          callTerm = bM ? '할아버님' : '할머님';
+          refTerm = hasInlaw ? '집안 어르신 (인척)' : `${chonNum}촌 어르신`;
+        } else if (genDiff === -1) {
+          callTerm = bM ? '아저씨 / 어른' : '아주머니 / 어른';
+          refTerm = hasInlaw ? '인척 어른' : `${chonNum}촌 어른`;
+        } else if (genDiff === 0) {
+          const older = isOlderThan(personB, personA);
+          callTerm = older ? (aM ? (bM ? '형님' : '누님') : (bM ? '오빠' : '언니')) : `${personB.name}씨 / 동생`;
+          refTerm = hasInlaw ? '동항렬 인척' : `${chonNum}촌 친척`;
+        } else {
+          callTerm = `${personB.name}아/야`;
+          refTerm = hasInlaw ? '아랫항렬 인척' : `${chonNum}촌 후손/조카`;
+        }
+      }
+
+      return { found: true, callTerm, refTerm, chonsu, pathDesc, steps };
+    }
+
+    /* =========================================================================
+       4. 원자적 부부 단위(CoupleUnit) & 서열 고정 레이아웃 엔진
+       ========================================================================= */
+    function computeGenerations() {
+      const map = new Map();
+      if (familyData.length === 0) {
+        genMap = map;
+        return map;
+      }
+      const root = getRootPerson();
+      const orderedSeeds = root ? [root, ...familyData.filter((p) => p.id !== root.id)] : familyData;
+
+      for (const seed of orderedSeeds) {
+        if (map.has(seed.id)) continue;
+        const queue = [{ id: seed.id, gen: 0 }];
+        map.set(seed.id, 0);
+
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          const p = getPerson(curr.id);
+          if (!p) continue;
+
+          const neighbors = [];
+          if (p.fatherId && getPerson(p.fatherId)) neighbors.push({ id: p.fatherId, dg: -1 });
+          if (p.motherId && getPerson(p.motherId)) neighbors.push({ id: p.motherId, dg: -1 });
+          if (p.spouseId && getPerson(p.spouseId)) neighbors.push({ id: p.spouseId, dg: 0 });
+          for (const sib of getSiblingsOf(p.id)) neighbors.push({ id: sib.id, dg: 0 });
+          for (const ch of getChildrenOf(p.id)) neighbors.push({ id: ch.id, dg: 1 });
+
+          for (const nb of neighbors) {
+            if (!map.has(nb.id)) {
+              map.set(nb.id, curr.gen + nb.dg);
+              queue.push({ id: nb.id, gen: curr.gen + nb.dg });
+            }
+          }
+        }
+      }
+
+      genMap = map;
+      return map;
+    }
+
+    function pickPrimaryMember(p, partner) {
+      if (p.isMe) return { primary: p, spouse: partner };
+      if (partner.isMe) return { primary: partner, spouse: p };
+      if (!p.isSpouseIn && partner.isSpouseIn) return { primary: p, spouse: partner };
+      if (p.isSpouseIn && !partner.isSpouseIn) return { primary: partner, spouse: p };
+
+      const pHasBlood = Boolean(p.fatherId || p.motherId || getSiblingsOf(p.id).length > 0);
+      const qHasBlood = Boolean(partner.fatherId || partner.motherId || getSiblingsOf(partner.id).length > 0);
+      if (pHasBlood && !qHasBlood) return { primary: p, spouse: partner };
+      if (!pHasBlood && qHasBlood) return { primary: partner, spouse: p };
+
+      const pIdx = familyData.indexOf(p);
+      const qIdx = familyData.indexOf(partner);
+      return pIdx <= qIdx ? { primary: p, spouse: partner } : { primary: partner, spouse: p };
+    }
+
+    function computeTreeLayout(visiblePeople) {
+      const visibleIds = new Set(visiblePeople.map((p) => p.id));
+      if (visiblePeople.length === 0) {
+        return { units: [], personPos: new Map(), genList: [], genToRowIdx: new Map(), width: 1000, height: 600, visiblePeople, visibleIds };
+      }
+
+      // 1) 원자적 부부 단위(CoupleUnit) 생성
+      const used = new Set();
+      const units = [];
+      const personToUnit = new Map();
+
+      const creationOrder = [...visiblePeople].sort((a, b) => {
+        if (a.isMe) return -1;
+        if (b.isMe) return 1;
+        return (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
+      });
+
+      for (const p of creationOrder) {
+        if (used.has(p.id)) continue;
+        const gen = genMap.get(p.id) ?? 0;
+        const partner = p.spouseId && visibleIds.has(p.spouseId) ? getPerson(p.spouseId) : null;
+
+        let primary = p;
+        let spouse = null;
+        if (partner && !used.has(partner.id)) {
+          const picked = pickPrimaryMember(p, partner);
+          primary = picked.primary;
+          spouse = picked.spouse;
+        }
+
+        const members = spouse ? [primary, spouse] : [primary];
+        const unit = {
+          id: spouse ? `u_${primary.id}_${spouse.id}` : `u_${primary.id}`,
+          primary,
+          spouse,
+          members,
+          gen,
+          ownWidth: spouse ? CARD_W * 2 + COUPLE_GAP : CARD_W,
+          subtreeWidth: spouse ? CARD_W * 2 + COUPLE_GAP : CARD_W,
+          childUnits: [],
+          parentUnit: null,
+          siblingGroupKey: primary.siblingGroupId || `solo_${primary.id}`,
+          x: 0,
+          y: 0,
+          slotLeft: 0,
+        };
+
+        units.push(unit);
+        for (const m of members) {
+          used.add(m.id);
+          personToUnit.set(m.id, unit);
+        }
+      }
+
+      // 2) 부모-자녀 유닛 링크 구축
+      for (const u of units) {
+        const p = u.primary;
+        const fUnit = p.fatherId && personToUnit.has(p.fatherId) ? personToUnit.get(p.fatherId) : null;
+        const mUnit = p.motherId && personToUnit.has(p.motherId) ? personToUnit.get(p.motherId) : null;
+        const parentU = fUnit || mUnit;
+        if (parentU && parentU !== u && parentU.gen < u.gen) {
+          u.parentUnit = parentU;
+          parentU.childUnits.push(u);
+        }
+      }
+
+      for (const u of units) {
+        u.childUnits.sort((a, b) => (a.primary.orderIndex ?? 0) - (b.primary.orderIndex ?? 0));
+      }
+
+      // 3) 재귀적 서브트리 너비 계산
+      const computedWidthSet = new Set();
+      function calcSubtreeWidth(u, visiting = new Set()) {
+        if (computedWidthSet.has(u.id)) return u.subtreeWidth;
+        if (visiting.has(u.id)) return u.ownWidth;
+        visiting.add(u.id);
+
+        if (u.childUnits.length === 0) {
+          u.subtreeWidth = u.ownWidth;
+        } else {
+          let childrenTotalW = 0;
+          for (let i = 0; i < u.childUnits.length; i++) {
+            childrenTotalW += calcSubtreeWidth(u.childUnits[i], visiting);
+            if (i > 0) childrenTotalW += UNIT_GAP;
+          }
+          u.subtreeWidth = Math.max(u.ownWidth, childrenTotalW);
+        }
+        computedWidthSet.add(u.id);
+        return u.subtreeWidth;
+      }
+      for (const u of units) calcSubtreeWidth(u);
+
+      // 4) 세대별(위 → 아래) 서열 고정 배치
+      const genList = [...new Set(units.map((u) => u.gen))].sort((a, b) => a - b);
+      const genToRowIdx = new Map();
+      genList.forEach((g, idx) => genToRowIdx.set(g, idx));
+
+      function getSidePriority(unit) {
+        const s = unit.primary.familySide;
+        if (s === 'bonga') return 0;
+        if (s === 'common') return 1;
+        return 2;
+      }
+
+      const placedRows = new Map();
+
+      for (const g of genList) {
+        const genUnits = units.filter((u) => u.gen === g);
+        const y = CANVAS_PAD_Y + genToRowIdx.get(g) * ROW_H;
+
+        const sibGroupMap = new Map();
+        for (const u of genUnits) {
+          if (!sibGroupMap.has(u.siblingGroupKey)) sibGroupMap.set(u.siblingGroupKey, []);
+          sibGroupMap.get(u.siblingGroupKey).push(u);
+        }
+
+        const sibGroups = [];
+        for (const [key, grpUnits] of sibGroupMap.entries()) {
+          grpUnits.sort((a, b) => (a.primary.orderIndex ?? 0) - (b.primary.orderIndex ?? 0));
+          const rep = grpUnits[0];
+          const pUnit = grpUnits.find((u) => u.parentUnit)?.parentUnit || null;
+          const groupTotalSubtreeW = grpUnits.reduce((acc, u) => acc + u.subtreeWidth, 0) + Math.max(0, grpUnits.length - 1) * UNIT_GAP;
+
+          let sortAnchorX = (getSidePriority(rep) - 1) * 900;
+          if (pUnit) sortAnchorX = pUnit.x + pUnit.ownWidth / 2;
+
+          sibGroups.push({
+            key,
+            units: grpUnits,
+            parentUnit: pUnit,
+            totalSubtreeW: groupTotalSubtreeW,
+            sortAnchorX,
+            sidePriority: getSidePriority(rep),
+          });
+        }
+
+        sibGroups.sort((a, b) => {
+          if (a.parentUnit && b.parentUnit) return a.sortAnchorX - b.sortAnchorX;
+          if (a.sidePriority !== b.sidePriority) return a.sidePriority - b.sidePriority;
+          return a.sortAnchorX - b.sortAnchorX;
+        });
+
+        const orderedRowUnits = [];
+        for (const grp of sibGroups) {
+          let curSlotX = grp.sortAnchorX - grp.totalSubtreeW / 2;
+          for (const u of grp.units) {
+            u.slotLeft = curSlotX;
+            u.x = u.slotLeft + (u.subtreeWidth - u.ownWidth) / 2;
+            u.y = y;
+            curSlotX += u.subtreeWidth + UNIT_GAP;
+            orderedRowUnits.push(u);
+          }
+        }
+
+        for (let i = 1; i < orderedRowUnits.length; i++) {
+          const prev = orderedRowUnits[i - 1];
+          const curr = orderedRowUnits[i];
+          const minSlotLeft = prev.slotLeft + prev.subtreeWidth + UNIT_GAP;
+          if (curr.slotLeft < minSlotLeft) {
+            curr.slotLeft = minSlotLeft;
+            curr.x = curr.slotLeft + (curr.subtreeWidth - curr.ownWidth) / 2;
+          }
+        }
+
+        placedRows.set(g, orderedRowUnits);
+      }
+
+      // 5) 아래 → 위 부모 중앙 정렬 보정
+      for (let i = genList.length - 2; i >= 0; i--) {
+        const g = genList[i];
+        const rowUnits = placedRows.get(g);
+        if (!rowUnits) continue;
+
+        for (const u of rowUnits) {
+          const linkedChildCards = [];
+          for (const childU of u.childUnits) {
+            linkedChildCards.push(childU.x + CARD_W / 2);
+          }
+          for (const otherU of units) {
+            if (otherU.gen === g + 1 && otherU.spouse) {
+              const sp = otherU.spouse;
+              if (u.members.some((m) => m.id === sp.fatherId || m.id === sp.motherId)) {
+                linkedChildCards.push(otherU.x + CARD_W + COUPLE_GAP + CARD_W / 2);
+              }
+            }
+          }
+
+          if (linkedChildCards.length > 0) {
+            const minCx = Math.min(...linkedChildCards);
+            const maxCx = Math.max(...linkedChildCards);
+            u.x = (minCx + maxCx) / 2 - u.ownWidth / 2;
+          }
+        }
+
+        for (let k = 1; k < rowUnits.length; k++) {
+          const prev = rowUnits[k - 1];
+          const curr = rowUnits[k];
+          const minX = prev.x + prev.ownWidth + UNIT_GAP;
+          if (curr.x < minX) curr.x = minX;
+        }
+      }
+
+      // 6) 전체 캔버스 여백 정규화 & 좌표 맵 생성
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let maxY = 0;
+      for (const u of units) {
+        minX = Math.min(minX, u.x);
+        maxX = Math.max(maxX, u.x + u.ownWidth);
+        maxY = Math.max(maxY, u.y + CARD_H);
+      }
+
+      const shiftX = CANVAS_PAD_X - minX;
+      const personPos = new Map();
+
+      for (const u of units) {
+        u.x += shiftX;
+        u.members.forEach((m, idx) => {
+          const px = u.x + idx * (CARD_W + COUPLE_GAP);
+          personPos.set(m.id, {
+            x: px,
+            y: u.y,
+            cx: px + CARD_W / 2,
+            cy: u.y + CARD_H / 2,
+            unit: u,
+            isPrimaryInUnit: idx === 0,
+          });
+        });
+      }
+
+      return {
+        units,
+        personPos,
+        genList,
+        genToRowIdx,
+        width: Math.max(1000, maxX - minX + CANVAS_PAD_X * 2),
+        height: Math.max(640, maxY + CANVAS_PAD_Y),
+        visiblePeople,
+        visibleIds,
+      };
+    }
+
+    /* =========================================================================
+       5. 두 사람 호칭 계산기 UI & 최단 경로 하이라이트
+       ========================================================================= */
+    function makeEdgeKey(id1, id2) {
+      return [id1, id2].sort().join('|');
+    }
+
+    function toggleCompareMode(forceState) {
+      if (familyData.length === 0) {
+        showToast('먼저 가족을 등록해 주세요.');
+        return;
+      }
+      compareMode = typeof forceState === 'boolean' ? forceState : !compareMode;
+      if (compareMode) {
+        closeDetailPanel(false);
+        if (compareA && !getPerson(compareA)) compareA = null;
+        if (compareB && !getPerson(compareB)) compareB = null;
+      } else {
+        highlightedEdgeKeys.clear();
+        highlightedNodeIds.clear();
+      }
+      renderAll(false);
+    }
+
+    function startCompareWithSelected() {
+      if (!selectedPersonId) return;
+      compareA = selectedPersonId;
+      compareB = null;
+      compareMode = true;
+      closeDetailPanel(false);
+      renderAll(false);
+      showToast('비교할 두 번째 인물(B)을 가계도에서 클릭하거나 선택해 주세요.');
+    }
+
+    function clearCompareSelection() {
+      compareA = null;
+      compareB = null;
+      highlightedEdgeKeys.clear();
+      highlightedNodeIds.clear();
+      renderAll(false);
+    }
+
+    function swapComparePeople() {
+      const tmp = compareA;
+      compareA = compareB;
+      compareB = tmp;
+      renderAll(false);
+    }
+
+    function onCompareDropdownChange() {
+      compareA = document.getElementById('selectPersonA').value || null;
+      compareB = document.getElementById('selectPersonB').value || null;
+      renderAll(false);
+    }
+
+    function handleCompareCardClick(personId) {
+      if (!compareA || (compareA && compareB)) {
+        compareA = personId;
+        compareB = null;
+      } else if (compareA === personId) {
+        compareA = null;
+      } else {
+        compareB = personId;
+      }
+      renderAll(false);
+    }
+
+    function updateCompareUI() {
+      const btn = document.getElementById('btnCompareMode');
+      const dot = document.getElementById('compareModeDot');
+      const panel = document.getElementById('comparePanel');
+      const hint = document.getElementById('modeHintText');
+
+      if (compareMode) {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-all shadow-sm bg-violet-600 text-white border-violet-700';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-300 animate-pulse';
+        panel.classList.remove('hidden');
+        hint.innerHTML = '<strong class="text-violet-700">호칭 확인 모드</strong> · 카드 2명을 클릭하세요';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-all shadow-xs bg-white hover:bg-violet-50 text-violet-700 border-violet-200';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-300';
+        panel.classList.add('hidden');
+        hint.textContent = '카드 클릭 시 가족 추가·편집';
+      }
+
+      const selA = document.getElementById('selectPersonA');
+      const selB = document.getElementById('selectPersonB');
+      const optionsHtml = ['<option value="">-- 선택 --</option>']
+        .concat(
+          familyData.map(
+            (p) => `<option value="${p.id}">${escapeHtml(p.name)} (${p.gender === 'M' ? '남' : '여'}${p.isMe ? '·나' : ''})</option>`
+          )
+        )
+        .join('');
+      selA.innerHTML = optionsHtml;
+      selB.innerHTML = optionsHtml;
+      selA.value = compareA || '';
+      selB.value = compareB || '';
+
+      highlightedEdgeKeys.clear();
+      highlightedNodeIds.clear();
+
+      const resultArea = document.getElementById('compareResultArea');
+      if (!compareMode) {
+        resultArea.innerHTML = '';
+        return;
+      }
+
+      const pA = getPerson(compareA);
+      const pB = getPerson(compareB);
+
+      if (!pA || !pB) {
+        resultArea.innerHTML = `
+          <div class="rounded-xl bg-slate-50 border border-dashed border-slate-200 p-3.5 text-center text-xs text-slate-500">
+            ${!pA ? '첫 번째 인물(A)을 선택해 주세요.' : '두 번째 인물(B)을 선택하면 양방향 호칭이 바로 계산됩니다.'}
+          </div>
+        `;
+        return;
+      }
+
+      const resAB = calculateKoreanKinship(pA, pB);
+      const resBA = calculateKoreanKinship(pB, pA);
+
+      if (resAB && resAB.found && resAB.steps.length > 0) {
+        highlightedNodeIds.add(pA.id);
+        for (const step of resAB.steps) {
+          highlightedNodeIds.add(step.toId);
+          highlightedEdgeKeys.add(makeEdgeKey(step.fromId, step.toId));
+          if (step.type === 'B') {
+            const u1 = getPerson(step.fromId);
+            const u2 = getPerson(step.toId);
+            if (u1 && u2) {
+              const commonParentId = (u1.fatherId && u1.fatherId === u2.fatherId)
+                ? u1.fatherId
+                : (u1.motherId && u1.motherId === u2.motherId ? u1.motherId : null);
+              if (commonParentId) {
+                highlightedEdgeKeys.add(makeEdgeKey(u1.id, commonParentId));
+                highlightedEdgeKeys.add(makeEdgeKey(u2.id, commonParentId));
+              }
+            }
+          }
+        }
+      }
+
+      resultArea.innerHTML = `
+        <div class="rounded-2xl bg-blue-50/70 border border-blue-200/90 p-3 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1">
+              <span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px]">A</span>
+              <span>${escapeHtml(pA.name)}</span>
+              <span class="text-slate-400">→</span>
+              <span class="px-1.5 py-0.5 rounded bg-orange-500 text-white text-[10px]">B</span>
+              <span>${escapeHtml(pB.name)}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-white text-blue-700 border border-blue-200 text-[10px] font-extrabold">${escapeHtml(resAB.chonsu)}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <div class="bg-white rounded-xl p-2 border border-blue-100">
+              <div class="text-[10px] text-slate-400 font-semibold">호칭 (부를 때)</div>
+              <div class="text-sm font-extrabold text-blue-800 mt-0.5">${escapeHtml(resAB.callTerm)}</div>
+            </div>
+            <div class="bg-white rounded-xl p-2 border border-blue-100">
+              <div class="text-[10px] text-slate-400 font-semibold">지칭 (남에게 말할 때)</div>
+              <div class="text-xs font-bold text-slate-700 mt-1">${escapeHtml(resAB.refTerm)}</div>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-600 pt-0.5">
+            <span class="font-bold text-blue-700">관계:</span> ${escapeHtml(resAB.pathDesc)}
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-orange-50/70 border border-orange-200/90 p-3 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1">
+              <span class="px-1.5 py-0.5 rounded bg-orange-500 text-white text-[10px]">B</span>
+              <span>${escapeHtml(pB.name)}</span>
+              <span class="text-slate-400">→</span>
+              <span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px]">A</span>
+              <span>${escapeHtml(pA.name)}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-white text-orange-700 border border-orange-200 text-[10px] font-extrabold">${escapeHtml(resBA.chonsu)}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <div class="bg-white rounded-xl p-2 border border-orange-100">
+              <div class="text-[10px] text-slate-400 font-semibold">호칭 (부를 때)</div>
+              <div class="text-sm font-extrabold text-orange-700 mt-0.5">${escapeHtml(resBA.callTerm)}</div>
+            </div>
+            <div class="bg-white rounded-xl p-2 border border-orange-100">
+              <div class="text-[10px] text-slate-400 font-semibold">지칭 (남에게 말할 때)</div>
+              <div class="text-xs font-bold text-slate-700 mt-1">${escapeHtml(resBA.refTerm)}</div>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-600 pt-0.5">
+            <span class="font-bold text-orange-700">관계:</span> ${escapeHtml(resBA.pathDesc)}
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       6. 전체 렌더링 (빈 상태 / 필터 / 세대 밴드 / SVG 연결선 / 인물 카드)
+       ========================================================================= */
+    function setFamilyFilter(filter) {
+      if (activeFilter === filter) return;
+      activeFilter = filter;
+      const visibleIds = new Set(getVisiblePeople().map((p) => p.id));
+      if (selectedPersonId && !visibleIds.has(selectedPersonId)) selectedPersonId = null;
+      renderAll(true);
+    }
+
+    function renderAll(shouldFit = false) {
+      const isEmpty = familyData.length === 0;
+      document.getElementById('emptyStateOverlay').classList.toggle('hidden', !isEmpty);
+      document.getElementById('topLeftHUD').classList.toggle('hidden', isEmpty);
+      document.getElementById('legendBar').classList.toggle('hidden', isEmpty);
+      document.getElementById('zoomControls').classList.toggle('hidden', isEmpty);
+
+      computeGenerations();
+      const visiblePeople = getVisiblePeople();
+      layoutResult = computeTreeLayout(visiblePeople);
+
+      updateHeaderFilterUI();
+      updateCompareUI();
+
+      if (isEmpty) {
+        document.getElementById('generationBands').innerHTML = '';
+        document.getElementById('treeSvg').innerHTML = '';
+        document.getElementById('nodesLayer').innerHTML = '';
+        closeDetailPanel(false);
+        return;
+      }
+
+      renderGenerationBands();
+      renderConnectionsSVG();
+      renderNodeCards();
+
+      if (!compareMode && selectedPersonId && getPerson(selectedPersonId) && layoutResult.visibleIds.has(selectedPersonId)) {
+        renderDetailPanel(selectedPersonId);
+      } else {
+        closeDetailPanel(false);
+      }
+
+      if (shouldFit) fitToScreen();
+    }
+
+    function updateHeaderFilterUI() {
+      const totalCnt = familyData.length;
+      const bongaCnt = familyData.filter((p) => p.familySide === 'bonga' || p.familySide === 'common').length;
+      const cheogaCnt = familyData.filter((p) => p.familySide === 'cheoga' || p.familySide === 'common').length;
+
+      document.getElementById('countAll').textContent = totalCnt;
+      document.getElementById('countBonga').textContent = bongaCnt;
+      document.getElementById('countCheoga').textContent = cheogaCnt;
+      document.getElementById('visibleCountBadge').textContent = layoutResult ? layoutResult.visiblePeople.length : totalCnt;
+
+      const filterMeta = {
+        all: { btn: 'filterBtnAll', cnt: 'countAll', active: 'bg-slate-900 text-white shadow-sm', cntActive: 'bg-white/20 text-white', status: '전체 가족' },
+        bonga: { btn: 'filterBtnBonga', cnt: 'countBonga', active: 'bg-blue-700 text-white shadow-sm', cntActive: 'bg-white/20 text-white', status: '본가(남자)' },
+        cheoga: { btn: 'filterBtnCheoga', cnt: 'countCheoga', active: 'bg-rose-600 text-white shadow-sm', cntActive: 'bg-white/20 text-white', status: '처가(여자)' },
+      };
+
+      for (const [key, cfg] of Object.entries(filterMeta)) {
+        const btn = document.getElementById(cfg.btn);
+        const cnt = document.getElementById(cfg.cnt);
+        const isActive = activeFilter === key;
+        btn.className = `flex-1 xl:flex-none px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+          isActive ? cfg.active : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+        }`;
+        cnt.className = `px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+          isActive ? cfg.cntActive : 'bg-slate-200/80 text-slate-600'
+        }`;
+      }
+      document.getElementById('activeFilterStatusBadge').textContent = filterMeta[activeFilter].status;
+    }
+
+    function getGenerationLabel(gen) {
+      if (gen <= -3) return '증조부모 세대';
+      if (gen === -2) return '조부모 세대';
+      if (gen === -1) return '부모 세대';
+      if (gen === 0) return '나 · 형제 · 배우자 세대';
+      if (gen === 1) return '자녀 세대';
+      if (gen === 2) return '손주 세대';
+      return `${gen}대 후손`;
+    }
+
+    function renderGenerationBands() {
+      const container = document.getElementById('generationBands');
+      container.innerHTML = '';
+      const { genList, genToRowIdx, width } = layoutResult;
+
+      for (const g of genList) {
+        const rowIdx = genToRowIdx.get(g);
+        const y = CANVAS_PAD_Y + rowIdx * ROW_H - 22;
+        const band = document.createElement('div');
+        band.className = 'absolute left-0 border-b border-dashed border-slate-200/90 flex items-start';
+        band.style.top = `${y}px`;
+        band.style.width = `${width}px`;
+        band.style.height = `${CARD_H + 44}px`;
+        if (g === 0) band.style.backgroundColor = 'rgba(236, 253, 245, 0.42)';
+
+        const label = document.createElement('div');
+        label.className = `ml-6 mt-3 px-3 py-1 rounded-full text-[11px] font-bold tracking-tight ${
+          g === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200/70 text-slate-600'
+        }`;
+        label.textContent = getGenerationLabel(g);
+        band.appendChild(label);
+        container.appendChild(band);
+      }
+    }
+
+    function renderConnectionsSVG() {
+      const svg = document.getElementById('treeSvg');
+      const { units, personPos, width, height, visiblePeople, visibleIds } = layoutResult;
+      svg.setAttribute('width', width);
+      svg.setAttribute('height', height);
+      svg.innerHTML = '';
+
+      const ns = 'http://www.w3.org/2000/svg';
+      const normalLayer = document.createElementNS(ns, 'g');
+      const highlightLayer = document.createElementNS(ns, 'g');
+      svg.appendChild(normalLayer);
+      svg.appendChild(highlightLayer);
+
+      // 1) 부부 연결선
+      for (const u of units) {
+        if (u.members.length === 2) {
+          const m1 = u.members[0];
+          const m2 = u.members[1];
+          const p1 = personPos.get(m1.id);
+          const p2 = personPos.get(m2.id);
+          const x1 = p1.x + CARD_W;
+          const x2 = p2.x;
+          const y = p1.cy;
+          const isHL = highlightedEdgeKeys.has(makeEdgeKey(m1.id, m2.id));
+
+          if (isHL) {
+            const hlLine = document.createElementNS(ns, 'line');
+            hlLine.setAttribute('x1', x1); hlLine.setAttribute('y1', y);
+            hlLine.setAttribute('x2', x2); hlLine.setAttribute('y2', y);
+            hlLine.setAttribute('stroke', '#7c3aed');
+            hlLine.setAttribute('stroke-width', '5');
+            hlLine.setAttribute('class', 'path-highlight-line');
+            highlightLayer.appendChild(hlLine);
+          } else {
+            [-2.2, 2.2].forEach((dy) => {
+              const line = document.createElementNS(ns, 'line');
+              line.setAttribute('x1', x1); line.setAttribute('y1', y + dy);
+              line.setAttribute('x2', x2); line.setAttribute('y2', y + dy);
+              line.setAttribute('stroke', '#f59e0b');
+              line.setAttribute('stroke-width', '1.8');
+              normalLayer.appendChild(line);
+            });
+          }
+
+          const dot = document.createElementNS(ns, 'circle');
+          dot.setAttribute('cx', (x1 + x2) / 2);
+          dot.setAttribute('cy', y);
+          dot.setAttribute('r', isHL ? '6' : '5');
+          dot.setAttribute('fill', isHL ? '#7c3aed' : '#fffbeb');
+          dot.setAttribute('stroke', isHL ? '#ffffff' : '#d97706');
+          dot.setAttribute('stroke-width', '2');
+          (isHL ? highlightLayer : normalLayer).appendChild(dot);
+        }
+      }
+
+      // 2) 부모 -> 혈연 자녀 직각(Orthogonal) 연결선
+      const parentGroups = new Map();
+      for (const p of visiblePeople) {
+        const fId = p.fatherId && visibleIds.has(p.fatherId) ? p.fatherId : null;
+        const mId = p.motherId && visibleIds.has(p.motherId) ? p.motherId : null;
+        if (!fId && !mId) continue;
+        const key = `${fId || ''}|${mId || ''}`;
+        if (!parentGroups.has(key)) parentGroups.set(key, { fatherId: fId, motherId: mId, children: [] });
+        parentGroups.get(key).children.push(p);
+      }
+
+      let groupIdx = 0;
+      for (const group of parentGroups.values()) {
+        group.children.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+
+        const fPos = group.fatherId ? personPos.get(group.fatherId) : null;
+        const mPos = group.motherId ? personPos.get(group.motherId) : null;
+        if (!fPos && !mPos) continue;
+
+        let originX, originY, parentBottomY;
+        if (fPos && mPos && fPos.unit === mPos.unit) {
+          const leftCard = fPos.x < mPos.x ? fPos : mPos;
+          const rightCard = fPos.x < mPos.x ? mPos : fPos;
+          originX = (leftCard.x + CARD_W + rightCard.x) / 2;
+          originY = leftCard.cy;
+          parentBottomY = leftCard.y + CARD_H;
+        } else if (fPos) {
+          originX = fPos.cx;
+          originY = fPos.y + CARD_H;
+          parentBottomY = fPos.y + CARD_H;
+        } else {
+          originX = mPos.cx;
+          originY = mPos.y + CARD_H;
+          parentBottomY = mPos.y + CARD_H;
+        }
+
+        const busOffset = ((groupIdx % 4) - 1.5) * 8;
+        const busY = parentBottomY + GEN_GAP * 0.48 + busOffset;
+        groupIdx++;
+
+        const repChild = group.children[0];
+        let baseStroke = '#2563eb';
+        if (repChild.familySide === 'cheoga') baseStroke = '#e11d48';
+        else if (repChild.familySide === 'common') baseStroke = '#059669';
+
+        const anyChildHL = group.children.some(
+          (ch) =>
+            (group.fatherId && highlightedEdgeKeys.has(makeEdgeKey(group.fatherId, ch.id))) ||
+            (group.motherId && highlightedEdgeKeys.has(makeEdgeKey(group.motherId, ch.id)))
+        );
+
+        const stem = document.createElementNS(ns, 'path');
+        stem.setAttribute('d', `M ${originX} ${originY} L ${originX} ${busY}`);
+        stem.setAttribute('fill', 'none');
+        stem.setAttribute('stroke', anyChildHL ? '#7c3aed' : baseStroke);
+        stem.setAttribute('stroke-width', anyChildHL ? '4.5' : '2');
+        stem.setAttribute('stroke-opacity', anyChildHL ? '1' : '0.75');
+        if (anyChildHL) stem.setAttribute('class', 'path-highlight-line');
+        (anyChildHL ? highlightLayer : normalLayer).appendChild(stem);
+
+        for (const child of group.children) {
+          const cPos = personPos.get(child.id);
+          if (!cPos) continue;
+          const isChildHL =
+            (group.fatherId && highlightedEdgeKeys.has(makeEdgeKey(group.fatherId, child.id))) ||
+            (group.motherId && highlightedEdgeKeys.has(makeEdgeKey(group.motherId, child.id)));
+
+          const cx = cPos.cx;
+          const cy = cPos.y;
+          const r = Math.min(10, Math.abs(cx - originX) / 2);
+
+          let d = '';
+          if (Math.abs(cx - originX) < 2) {
+            d = `M ${originX} ${busY} L ${cx} ${cy}`;
+          } else {
+            const dir = cx > originX ? 1 : -1;
+            d = `M ${originX} ${busY} L ${cx - dir * r} ${busY} Q ${cx} ${busY} ${cx} ${busY + r} L ${cx} ${cy}`;
+          }
+
+          const pathEl = document.createElementNS(ns, 'path');
+          pathEl.setAttribute('d', d);
+          pathEl.setAttribute('fill', 'none');
+          pathEl.setAttribute('stroke', isChildHL ? '#7c3aed' : baseStroke);
+          pathEl.setAttribute('stroke-width', isChildHL ? '4.5' : '2');
+          pathEl.setAttribute('stroke-opacity', isChildHL ? '1' : '0.75');
+          if (isChildHL) pathEl.setAttribute('class', 'path-highlight-line');
+          (isChildHL ? highlightLayer : normalLayer).appendChild(pathEl);
+
+          const endDot = document.createElementNS(ns, 'circle');
+          endDot.setAttribute('cx', cx);
+          endDot.setAttribute('cy', cy);
+          endDot.setAttribute('r', isChildHL ? '4.5' : '3');
+          endDot.setAttribute('fill', isChildHL ? '#7c3aed' : baseStroke);
+          (isChildHL ? highlightLayer : normalLayer).appendChild(endDot);
+        }
+      }
+
+      // 3) 부모 미등록 형제 그룹의 상단 점선 브라켓
+      const orphanSibGroups = new Map();
+      for (const p of visiblePeople) {
+        const hasVisibleParent = (p.fatherId && visibleIds.has(p.fatherId)) || (p.motherId && visibleIds.has(p.motherId));
+        if (hasVisibleParent || !p.siblingGroupId) continue;
+        if (!orphanSibGroups.has(p.siblingGroupId)) orphanSibGroups.set(p.siblingGroupId, []);
+        orphanSibGroups.get(p.siblingGroupId).push(p);
+      }
+
+      for (const sibs of orphanSibGroups.values()) {
+        if (sibs.length < 2) continue;
+        sibs.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+        const positions = sibs.map((s) => ({ person: s, pos: personPos.get(s.id) })).filter((item) => item.pos);
+        if (positions.length < 2) continue;
+
+        const topY = Math.min(...positions.map((item) => item.pos.y)) - 22;
+        const leftCx = positions[0].pos.cx;
+        const rightCx = positions[positions.length - 1].pos.cx;
+
+        const isGroupHL = positions.some((a) =>
+          positions.some((b) => a.person.id !== b.person.id && highlightedEdgeKeys.has(makeEdgeKey(a.person.id, b.person.id)))
+        );
+
+        const bus = document.createElementNS(ns, 'line');
+        bus.setAttribute('x1', leftCx); bus.setAttribute('y1', topY);
+        bus.setAttribute('x2', rightCx); bus.setAttribute('y2', topY);
+        bus.setAttribute('stroke', isGroupHL ? '#7c3aed' : '#94a3b8');
+        bus.setAttribute('stroke-width', isGroupHL ? '4' : '1.8');
+        if (isGroupHL) bus.setAttribute('class', 'path-highlight-line');
+        else bus.setAttribute('stroke-dasharray', '5,4');
+        (isGroupHL ? highlightLayer : normalLayer).appendChild(bus);
+
+        for (const item of positions) {
+          const drop = document.createElementNS(ns, 'line');
+          drop.setAttribute('x1', item.pos.cx); drop.setAttribute('y1', topY);
+          drop.setAttribute('x2', item.pos.cx); drop.setAttribute('y2', item.pos.y);
+          drop.setAttribute('stroke', isGroupHL ? '#7c3aed' : '#94a3b8');
+          drop.setAttribute('stroke-width', isGroupHL ? '4' : '1.8');
+          if (isGroupHL) drop.setAttribute('class', 'path-highlight-line');
+          else drop.setAttribute('stroke-dasharray', '5,4');
+          (isGroupHL ? highlightLayer : normalLayer).appendChild(drop);
+        }
+      }
+    }
+
+    function getCardTheme(person) {
+      if (person.isMe) {
+        return {
+          card: 'bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 text-white border-amber-300 shadow-lg',
+          name: 'text-white',
+          sub: 'text-emerald-100',
+          sideBadge: 'bg-amber-400/25 text-amber-100 border border-amber-300/40',
+          jobBadge: 'bg-white/15 text-amber-100 border border-white/20',
+          avatarBg: 'bg-white/20 text-white ring-2 ring-amber-300/80',
+          divider: 'border-white/20',
+        };
+      }
+      if (person.familySide === 'cheoga') {
+        return {
+          card: 'bg-white border-rose-200 hover:border-rose-400 shadow-sm hover:shadow-md border-l-4 border-l-rose-500',
+          name: 'text-slate-900',
+          sub: 'text-slate-500',
+          sideBadge: 'bg-rose-50 text-rose-600 border border-rose-200/80',
+          jobBadge: 'bg-rose-50/80 text-rose-700 border border-rose-200/70',
+          avatarBg: person.gender === 'M' ? 'bg-blue-50 text-blue-700 ring-2 ring-rose-200' : 'bg-rose-50 text-rose-600 ring-2 ring-rose-200',
+          divider: 'border-slate-100',
+        };
+      }
+      if (person.familySide === 'bonga') {
+        return {
+          card: 'bg-white border-blue-200 hover:border-blue-400 shadow-sm hover:shadow-md border-l-4 border-l-blue-700',
+          name: 'text-slate-900',
+          sub: 'text-slate-500',
+          sideBadge: 'bg-blue-50 text-blue-800 border border-blue-200/80',
+          jobBadge: 'bg-blue-50/80 text-blue-800 border border-blue-200/70',
+          avatarBg: person.gender === 'M' ? 'bg-blue-50 text-blue-800 ring-2 ring-blue-200' : 'bg-rose-50 text-rose-600 ring-2 ring-blue-200',
+          divider: 'border-slate-100',
+        };
+      }
+      return {
+        card: 'bg-white border-emerald-200 hover:border-emerald-400 shadow-sm hover:shadow-md border-l-4 border-l-emerald-500',
+        name: 'text-slate-900',
+        sub: 'text-slate-500',
+        sideBadge: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
+        jobBadge: 'bg-emerald-50/80 text-emerald-800 border border-emerald-200/70',
+        avatarBg: person.gender === 'M' ? 'bg-blue-50 text-blue-700 ring-2 ring-emerald-200' : 'bg-rose-50 text-rose-600 ring-2 ring-emerald-200',
+        divider: 'border-slate-100',
+      };
+    }
+
+    function getPersonInitial(name) {
+      return name ? name.trim().slice(0, 1) : '?';
+    }
+
+    function renderNodeCards() {
+      const layer = document.getElementById('nodesLayer');
+      layer.innerHTML = '';
+      const { personPos, visiblePeople } = layoutResult;
+
+      for (const p of visiblePeople) {
+        const pos = personPos.get(p.id);
+        if (!pos) continue;
+        const st = getCardTheme(p);
+        const sideMeta = getFamilySideMeta(p.familySide);
+
+        const isA = compareMode && compareA === p.id;
+        const isB = compareMode && compareB === p.id;
+        const isPathNode = compareMode && highlightedNodeIds.has(p.id) && !isA && !isB;
+        const isSelected = !compareMode && p.id === selectedPersonId;
+
+        let ringClass = '';
+        if (isA) ringClass = 'ring-4 ring-blue-500 border-blue-600 shadow-xl z-20';
+        else if (isB) ringClass = 'ring-4 ring-orange-500 border-orange-500 shadow-xl z-20';
+        else if (isPathNode) ringClass = 'ring-2 ring-violet-400 z-10';
+        else if (isSelected) ringClass = 'ring-4 ring-slate-900/25 border-slate-700 z-10';
+
+        const card = document.createElement('div');
+        card.dataset.id = p.id;
+        card.className = `person-card absolute rounded-2xl border p-2.5 cursor-pointer flex items-center gap-3 ${st.card} ${ringClass}`;
+        card.style.left = `${pos.x}px`;
+        card.style.top = `${pos.y}px`;
+        card.style.width = `${CARD_W}px`;
+        card.style.height = `${CARD_H}px`;
+
+        card.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (viewState.moved) return;
+          if (compareMode) handleCompareCardClick(p.id);
+          else selectPerson(p.id);
+        });
+
+        const genderBadge = p.gender === 'M'
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${p.isMe ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'}">남 ♂</span>`
+          : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${p.isMe ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-600'}">여 ♀</span>`;
+
+        const avatarHtml = p.photo
+          ? `<img src="${p.photo}" alt="${escapeHtml(p.name)}" class="w-12 h-12 rounded-full object-cover shrink-0 shadow-xs ${p.isMe ? 'ring-2 ring-amber-300' : 'ring-2 ring-slate-100'}" />`
+          : `<div class="w-12 h-12 rounded-full shrink-0 flex items-center justify-center text-base font-extrabold shadow-xs ${st.avatarBg}">${escapeHtml(getPersonInitial(p.name))}</div>`;
+
+        const abBadge = isA
+          ? `<div class="absolute -top-3 -left-3 w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center shadow-md border-2 border-white">A</div>`
+          : isB
+          ? `<div class="absolute -top-3 -left-3 w-7 h-7 rounded-full bg-orange-500 text-white text-xs font-extrabold flex items-center justify-center shadow-md border-2 border-white">B</div>`
+          : '';
+
+        const jobHtml = p.job
+          ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold max-w-full truncate ${st.jobBadge}">💼 ${escapeHtml(p.job)}</span>`
+          : `<span class="text-[10px] opacity-60 ${st.sub}">직업 미입력</span>`;
+
+        card.innerHTML = `
+          ${abBadge}
+          ${avatarHtml}
+          <div class="min-w-0 flex-1 flex flex-col justify-between h-full py-0.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${st.sideBadge}">${p.isMe ? '나 · 핵심' : escapeHtml(sideMeta.shortLabel)}</span>
+              ${genderBadge}
+            </div>
+            <div class="text-[15px] font-extrabold truncate leading-tight ${st.name}">
+              ${escapeHtml(p.name)}
+            </div>
+            <div class="text-[10px] truncate ${st.sub}">
+              ${escapeHtml(formatBirthShort(p))}
+            </div>
+            <div class="pt-1 border-t ${st.divider} flex items-center overflow-hidden">
+              ${jobHtml}
+            </div>
+          </div>
+        `;
+        layer.appendChild(card);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /* =========================================================================
+       7. 캔버스 팬(드래그) & 줌 인터랙션
+       ========================================================================= */
+    function applyViewTransform() {
+      const world = document.getElementById('canvasWorld');
+      world.style.transform = `translate(${viewState.x}px, ${viewState.y}px) scale(${viewState.scale})`;
+      document.getElementById('zoomPercentLabel').textContent = `${Math.round(viewState.scale * 100)}%`;
+    }
+
+    function zoomBy(delta, centerX, centerY) {
+      const viewport = document.getElementById('canvasViewport');
+      const rect = viewport.getBoundingClientRect();
+      const cx = centerX !== undefined ? centerX : rect.width / 2;
+      const cy = centerY !== undefined ? centerY : rect.height / 2;
+
+      const oldScale = viewState.scale;
+      const newScale = Math.min(1.8, Math.max(0.32, oldScale + delta));
+      if (newScale === oldScale) return;
+
+      const ratio = newScale / oldScale;
+      viewState.x = cx - (cx - viewState.x) * ratio;
+      viewState.y = cy - (cy - viewState.y) * ratio;
+      viewState.scale = newScale;
+      applyViewTransform();
+    }
+
+    function fitToScreen() {
+      if (!layoutResult || layoutResult.visiblePeople.length === 0) return;
+      const viewport = document.getElementById('canvasViewport');
+      const rect = viewport.getBoundingClientRect();
+      const scaleX = (rect.width - 48) / layoutResult.width;
+      const scaleY = (rect.height - 80) / layoutResult.height;
+      viewState.scale = Math.min(1.05, Math.max(0.4, Math.min(scaleX, scaleY)));
+      viewState.x = (rect.width - layoutResult.width * viewState.scale) / 2;
+      viewState.y = (rect.height - layoutResult.height * viewState.scale) / 2;
+      applyViewTransform();
+    }
+
+    function centerOnPerson(personId) {
+      if (!layoutResult) return;
+      const pos = layoutResult.personPos.get(personId);
+      if (!pos) return;
+      const viewport = document.getElementById('canvasViewport');
+      const rect = viewport.getBoundingClientRect();
+      viewState.scale = Math.max(0.85, Math.min(1.05, viewState.scale));
+      viewState.x = rect.width / 2 - pos.cx * viewState.scale;
+      viewState.y = rect.height / 2 - pos.cy * viewState.scale;
+      applyViewTransform();
+    }
+
+    function initCanvasInteraction() {
+      const viewport = document.getElementById('canvasViewport');
+
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || familyData.length === 0) return;
+        viewState.isDragging = true;
+        viewState.moved = false;
+        viewState.startX = e.clientX - viewState.x;
+        viewState.startY = e.clientY - viewState.y;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!viewState.isDragging) return;
+        const nx = e.clientX - viewState.startX;
+        const ny = e.clientY - viewState.startY;
+        if (Math.abs(nx - viewState.x) > 4 || Math.abs(ny - viewState.y) > 4) viewState.moved = true;
+        viewState.x = nx;
+        viewState.y = ny;
+        applyViewTransform();
+      });
+
+      window.addEventListener('mouseup', () => { viewState.isDragging = false; });
+
+      viewport.addEventListener('wheel', (e) => {
+        if (familyData.length === 0) return;
+        e.preventDefault();
+        const rect = viewport.getBoundingClientRect();
+        zoomBy(e.deltaY < 0 ? 0.1 : -0.1, e.clientX - rect.left, e.clientY - rect.top);
+      }, { passive: false });
+
+      viewport.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1 && familyData.length > 0) {
+          viewState.isDragging = true;
+          viewState.moved = false;
+          viewState.startX = e.touches[0].clientX - viewState.x;
+          viewState.startY = e.touches[0].clientY - viewState.y;
+        }
+      }, { passive: true });
+
+      viewport.addEventListener('touchmove', (e) => {
+        if (!viewState.isDragging || e.touches.length !== 1) return;
+        const nx = e.touches[0].clientX - viewState.startX;
+        const ny = e.touches[0].clientY - viewState.startY;
+        if (Math.abs(nx - viewState.x) > 4 || Math.abs(ny - viewState.y) > 4) viewState.moved = true;
+        viewState.x = nx;
+        viewState.y = ny;
+        applyViewTransform();
+      }, { passive: true });
+
+      viewport.addEventListener('touchend', () => { viewState.isDragging = false; });
+
+      viewport.addEventListener('click', () => {
+        if (viewState.moved || compareMode) return;
+        closeDetailPanel(true);
+      });
+    }
+
+    /* =========================================================================
+       8. 우측(모바일 하단 시트) 인물 상세 패널
+       ========================================================================= */
+    function selectPerson(id) {
+      selectedPersonId = id;
+      renderNodeCards();
+      renderDetailPanel(id);
+    }
+
+    function renderDetailPanel(id) {
+      const p = getPerson(id);
+      if (!p) return;
+
+      const panel = document.getElementById('detailPanel');
+      panel.classList.remove('hidden');
+
+      const sideMeta = getFamilySideMeta(p.familySide);
+      const sideBadge = document.getElementById('panelSideBadge');
+      sideBadge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sideMeta.badgeClass}`;
+      sideBadge.textContent = sideMeta.label;
+      document.getElementById('panelMeBadge').classList.toggle('hidden', !p.isMe);
+
+      // 프로필 사진
+      const photoWrapper = document.getElementById('panelPhotoWrapper');
+      if (p.photo) {
+        photoWrapper.className = 'w-20 h-20 rounded-full overflow-hidden flex items-center justify-center shadow-md ring-4 ring-slate-100 bg-slate-100';
+        photoWrapper.innerHTML = `<img src="${p.photo}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover" />`;
+        document.getElementById('btnRemovePanelPhoto').classList.remove('hidden');
+      } else {
+        const bg = p.isMe
+          ? 'bg-emerald-600 text-white'
+          : p.gender === 'M'
+          ? 'bg-blue-100 text-blue-800'
+          : 'bg-rose-100 text-rose-700';
+        photoWrapper.className = `w-20 h-20 rounded-full overflow-hidden flex items-center justify-center text-2xl font-extrabold shadow-md ring-4 ring-slate-100 ${bg}`;
+        photoWrapper.textContent = getPersonInitial(p.name);
+        document.getElementById('btnRemovePanelPhoto').classList.add('hidden');
+      }
+
+      document.getElementById('panelName').textContent = p.name;
+      const gBadge = document.getElementById('panelGenderBadge');
+      gBadge.textContent = p.gender === 'M' ? '남성 (♂)' : '여성 (♀)';
+      gBadge.className = `text-[11px] px-2 py-0.5 rounded-md font-bold ${
+        p.gender === 'M' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-600'
+      }`;
+      document.getElementById('panelBirthInfo').textContent = formatBirthDisplay(p) || '생년월일 미입력';
+
+      const jobBadge = document.getElementById('panelJobBadge');
+      if (p.job) {
+        jobBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold';
+        jobBadge.textContent = `💼 ${p.job}`;
+      } else {
+        jobBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold';
+        jobBadge.textContent = '💼 직업 미입력';
+      }
+
+      document.getElementById('panelMemoText').textContent = p.memo || '등록된 메모가 없습니다.';
+
+      // 형제 서열 미세 조정 박스
+      const sibGroup = getSiblingGroupMembers(p.id);
+      const orderBox = document.getElementById('siblingOrderAdjustBox');
+      if (sibGroup.length >= 2) {
+        orderBox.classList.remove('hidden');
+        const idx = sibGroup.findIndex((m) => m.id === p.id);
+        document.getElementById('siblingRankLabel').textContent = `${idx + 1}번째 / 총 ${sibGroup.length}명`;
+        document.getElementById('btnMoveSiblingLeft').disabled = idx <= 0;
+        document.getElementById('btnMoveSiblingRight').disabled = idx >= sibGroup.length - 1;
+      } else {
+        orderBox.classList.add('hidden');
+      }
+
+      // 가계 구분 버튼 활성화
+      const sideBtns = {
+        bonga: { el: document.getElementById('btnSideBonga'), active: 'bg-blue-700 text-white border-blue-700 shadow-xs' },
+        common: { el: document.getElementById('btnSideCommon'), active: 'bg-emerald-600 text-white border-emerald-600 shadow-xs' },
+        cheoga: { el: document.getElementById('btnSideCheoga'), active: 'bg-rose-600 text-white border-rose-600 shadow-xs' },
+      };
+      for (const [key, cfg] of Object.entries(sideBtns)) {
+        cfg.el.className = `py-1.5 px-2 rounded-xl text-xs font-bold border transition-all ${
+          p.familySide === key ? cfg.active : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+        }`;
+      }
+
+      const toggleBtn = (idStr, disabled) => {
+        const b = document.getElementById(idStr);
+        b.disabled = disabled;
+        b.classList.toggle('opacity-45', disabled);
+        b.classList.toggle('cursor-not-allowed', disabled);
+      };
+      toggleBtn('btnAddFather', Boolean(p.fatherId));
+      toggleBtn('btnAddMother', Boolean(p.motherId));
+      toggleBtn('btnAddSpouse', Boolean(p.spouseId));
+    }
+
+    function moveSelectedSiblingOrder(direction) {
+      const p = getPerson(selectedPersonId);
+      if (!p) return;
+      const sibGroup = getSiblingGroupMembers(p.id);
+      const idx = sibGroup.findIndex((m) => m.id === p.id);
+      const swapIdx = idx + direction;
+      if (idx < 0 || swapIdx < 0 || swapIdx >= sibGroup.length) return;
+
+      const targetSib = sibGroup[swapIdx];
+      const tempOrder = p.orderIndex;
+      p.orderIndex = targetSib.orderIndex;
+      targetSib.orderIndex = tempOrder;
+
+      normalizeSiblingGroupOrder(p.siblingGroupId);
+      saveData();
+      renderAll(false);
+      showToast(`${p.name}님의 서열 위치를 ${direction < 0 ? '더 위(왼쪽)' : '더 아래(오른쪽)'}로 조정했습니다.`);
+    }
+
+    function closeDetailPanel(rerenderCards = true) {
+      selectedPersonId = null;
+      document.getElementById('detailPanel').classList.add('hidden');
+      if (rerenderCards && layoutResult && familyData.length > 0) renderNodeCards();
+    }
+
+    function updateSelectedFamilySide(newSide) {
+      const p = getPerson(selectedPersonId);
+      if (!p || p.familySide === newSide) return;
+      p.familySide = newSide;
+      saveData();
+      renderAll(false);
+      showToast(`${p.name}님의 가계 구분을 "${getFamilySideMeta(newSide).label}"(으)로 변경했습니다.`);
+    }
+
+    function triggerPanelPhotoUpload() {
+      const input = document.getElementById('panelPhotoInput');
+      input.value = '';
+      input.click();
+    }
+
+    async function handlePanelPhotoChange(e) {
+      const file = e.target.files[0];
+      const p = getPerson(selectedPersonId);
+      if (!file || !p) return;
+      try {
+        p.photo = await processImageFileToDataURL(file, 240, 0.82);
+        if (saveData()) {
+          renderAll(false);
+          showToast(`${p.name}님의 프로필 사진이 저장되었습니다.`);
+        }
+      } catch (err) {
+        showToast(err.message || '사진 처리 중 오류가 발생했습니다.');
+      }
+    }
+
+    function removePanelPhoto() {
+      const p = getPerson(selectedPersonId);
+      if (!p || !p.photo) return;
+      p.photo = null;
+      saveData();
+      renderAll(false);
+      showToast(`${p.name}님의 프로필 사진을 삭제했습니다.`);
+    }
+
+    /* =========================================================================
+       9. 인물 생성 / 추가 / 수정 / 삭제 모달
+       ========================================================================= */
+    function renderModalPhotoPreview() {
+      const box = document.getElementById('modalPhotoPreview');
+      const clearBtn = document.getElementById('btnClearModalPhoto');
+      if (modalContext.photoDataUrl) {
+        box.innerHTML = `<img src="${modalContext.photoDataUrl}" alt="미리보기" class="w-full h-full object-cover" />`;
+        clearBtn.classList.remove('hidden');
+      } else {
+        box.innerHTML = `<span class="text-xl">📷</span>`;
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    async function handleModalPhotoChange(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        modalContext.photoDataUrl = await processImageFileToDataURL(file, 240, 0.82);
+        renderModalPhotoPreview();
+      } catch (err) {
+        showToast(err.message || '사진을 불러올 수 없습니다.');
+      }
+    }
+
+    function clearModalPhoto() {
+      modalContext.photoDataUrl = null;
+      document.getElementById('modalPhotoInput').value = '';
+      renderModalPhotoPreview();
+    }
+
+    function setFormRadio(name, value) {
+      document.querySelectorAll(`input[name="${name}"]`).forEach((r) => (r.checked = r.value === value));
+    }
+
+    function getFormRadio(name, fallback) {
+      const el = document.querySelector(`input[name="${name}"]:checked`);
+      return el ? el.value : fallback;
+    }
+
+    function openCreateMeModal() {
+      modalContext = { mode: 'createMe', targetId: null, relationType: null, photoDataUrl: null };
+      document.getElementById('modalTitle').textContent = '나(본인) 등록하고 시작하기';
+      document.getElementById('modalSubtitle').textContent = '가계도의 첫 번째 중심 인물을 입력해 주세요.';
+      document.getElementById('siblingOrderWrapper').classList.add('hidden');
+
+      document.getElementById('inputName').value = '';
+      document.getElementById('inputBirthDate').value = '';
+      document.getElementById('inputIsLunar').checked = false;
+      document.getElementById('inputJob').value = '';
+      document.getElementById('inputMemo').value = '';
+      document.getElementById('modalPhotoInput').value = '';
+      setFormRadio('gender', 'M');
+      setFormRadio('familySide', 'common');
+      renderModalPhotoPreview();
+
+      document.getElementById('personModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('inputName').focus(), 50);
+    }
+
+    function openRelativeAddModal(relationType) {
+      const target = getPerson(selectedPersonId);
+      if (!target) return;
+      modalContext = { mode: 'relative', targetId: target.id, relationType, photoDataUrl: null };
+
+      const typeLabels = {
+        father: '아버지 추가',
+        mother: '어머니 추가',
+        spouse: '배우자(부인/남편) 추가',
+        sibling: '형제·자매 추가',
+        child: '자녀 추가',
+      };
+      document.getElementById('modalTitle').textContent = `${target.name}님의 ${typeLabels[relationType]}`;
+      document.getElementById('modalSubtitle').textContent =
+        relationType === 'sibling'
+          ? '손윗사람은 왼쪽, 손아래사람은 오른쪽에 배치됩니다.'
+          : relationType === 'spouse'
+          ? '배우자는 본인 바로 옆에 배치되며 형제 서열 위치는 유지됩니다.'
+          : '이름, 성별, 생년월일, 직업 등을 직접 입력해 주세요.';
+
+      document.getElementById('siblingOrderWrapper').classList.toggle('hidden', relationType !== 'sibling');
+      setFormRadio('siblingOrder', 'older');
+
+      document.getElementById('inputName').value = '';
+      document.getElementById('inputBirthDate').value = '';
+      document.getElementById('inputIsLunar').checked = false;
+      document.getElementById('inputJob').value = '';
+      document.getElementById('inputMemo').value = '';
+      document.getElementById('modalPhotoInput').value = '';
+      renderModalPhotoPreview();
+
+      if (relationType === 'father') setFormRadio('gender', 'M');
+      else if (relationType === 'mother') setFormRadio('gender', 'F');
+      else if (relationType === 'spouse') setFormRadio('gender', target.gender === 'M' ? 'F' : 'M');
+      else setFormRadio('gender', 'M');
+
+      const root = getRootPerson();
+      let defaultSide = target.familySide || 'common';
+      if (target.isMe) {
+        if (relationType === 'spouse' || relationType === 'child') defaultSide = 'common';
+        else defaultSide = target.gender === 'M' ? 'bonga' : 'cheoga';
+      } else if (root && target.id === root.spouseId) {
+        if (relationType === 'child') defaultSide = 'common';
+        else defaultSide = target.gender === 'F' ? 'cheoga' : 'bonga';
+      }
+      setFormRadio('familySide', defaultSide);
+
+      document.getElementById('personModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('inputName').focus(), 50);
+    }
+
+    function openEditModal() {
+      const target = getPerson(selectedPersonId);
+      if (!target) return;
+      modalContext = { mode: 'edit', targetId: target.id, relationType: null, photoDataUrl: target.photo || null };
+
+      document.getElementById('modalTitle').textContent = '인물 정보 수정';
+      document.getElementById('modalSubtitle').textContent = `${target.name}님의 정보를 수정합니다.`;
+      document.getElementById('siblingOrderWrapper').classList.add('hidden');
+
+      document.getElementById('inputName').value = target.name;
+      document.getElementById('inputBirthDate').value = target.birthDate || '';
+      document.getElementById('inputIsLunar').checked = Boolean(target.isLunar);
+      document.getElementById('inputJob').value = target.job || '';
+      document.getElementById('inputMemo').value = target.memo || '';
+      document.getElementById('modalPhotoInput').value = '';
+      setFormRadio('gender', target.gender);
+      setFormRadio('familySide', target.familySide || 'common');
+      renderModalPhotoPreview();
+
+      document.getElementById('personModal').classList.remove('hidden');
+    }
+
+    function closePersonModal() {
+      document.getElementById('personModal').classList.add('hidden');
+    }
+
+    function handlePersonFormSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('inputName').value.trim();
+      if (!name) return;
+
+      const gender = getFormRadio('gender', 'M');
+      const birthDate = document.getElementById('inputBirthDate').value || '';
+      const isLunar = document.getElementById('inputIsLunar').checked;
+      const job = document.getElementById('inputJob').value.trim();
+      const familySide = getFormRadio('familySide', 'common');
+      const memo = document.getElementById('inputMemo').value.trim();
+      const photo = modalContext.photoDataUrl || null;
+
+      if (modalContext.mode === 'createMe') {
+        const me = {
+          id: generateId('p'),
+          name,
+          gender,
+          birthDate,
+          isLunar,
+          job,
+          familySide,
+          memo,
+          photo,
+          isMe: true,
+          isSpouseIn: false,
+          fatherId: null,
+          motherId: null,
+          spouseId: null,
+          siblingIds: [],
+          siblingGroupId: generateId('sg'),
+          orderIndex: 0,
+        };
+        familyData.push(me);
+        saveData();
+        closePersonModal();
+        selectedPersonId = me.id;
+        renderAll(true);
+        showToast(`${me.name}님이 등록되었습니다! 카드를 클릭해 가족을 하나씩 추가해 보세요.`);
+        return;
+      }
+
+      if (modalContext.mode === 'edit') {
+        const p = getPerson(modalContext.targetId);
+        if (p) {
+          p.name = name;
+          p.gender = gender;
+          p.birthDate = birthDate;
+          p.isLunar = isLunar;
+          p.job = job;
+          p.familySide = familySide;
+          p.memo = memo;
+          p.photo = photo;
+          saveData();
+          renderAll(false);
+          showToast(`${p.name}님의 정보를 수정했습니다.`);
+        }
+        closePersonModal();
+        return;
+      }
+
+      if (modalContext.mode === 'relative') {
+        const siblingOrder = getFormRadio('siblingOrder', 'older');
+        const newPerson = addPersonRelativeTo(modalContext.targetId, modalContext.relationType, {
+          name, gender, birthDate, isLunar, job, familySide, memo, photo, siblingOrder,
+        });
+        closePersonModal();
+        if (newPerson) {
+          saveData();
+          if ((activeFilter === 'bonga' && newPerson.familySide === 'cheoga') ||
+              (activeFilter === 'cheoga' && newPerson.familySide === 'bonga')) {
+            activeFilter = 'all';
+          }
+          selectedPersonId = newPerson.id;
+          renderAll(false);
+          centerOnPerson(newPerson.id);
+          showToast(`${newPerson.name}님이 가계도에 추가되었습니다.`);
+        }
+      }
+    }
+
+    function addPersonRelativeTo(targetId, relationType, info) {
+      const target = getPerson(targetId);
+      if (!target) return null;
+
+      if (!target.siblingGroupId) target.siblingGroupId = generateId('sg');
+
+      const newP = {
+        id: generateId('p'),
+        name: info.name,
+        gender: info.gender,
+        birthDate: info.birthDate || '',
+        isLunar: Boolean(info.isLunar),
+        job: info.job || '',
+        familySide: info.familySide || 'common',
+        memo: info.memo || '',
+        photo: info.photo || null,
+        isMe: false,
+        isSpouseIn: false,
+        fatherId: null,
+        motherId: null,
+        spouseId: null,
+        siblingIds: [],
+        siblingGroupId: generateId('sg'),
+        orderIndex: 0,
+      };
+
+      if (relationType === 'father') {
+        if (target.fatherId) { showToast('이미 아버지가 등록되어 있습니다.'); return null; }
+        target.fatherId = newP.id;
+        if (target.motherId) {
+          const mom = getPerson(target.motherId);
+          if (mom && !mom.spouseId) {
+            mom.spouseId = newP.id;
+            newP.spouseId = mom.id;
+          }
+        }
+        for (const sib of getSiblingsOf(target.id)) {
+          if (!sib.fatherId) sib.fatherId = newP.id;
+        }
+      } else if (relationType === 'mother') {
+        if (target.motherId) { showToast('이미 어머니가 등록되어 있습니다.'); return null; }
+        target.motherId = newP.id;
+        if (target.fatherId) {
+          const dad = getPerson(target.fatherId);
+          if (dad && !dad.spouseId) {
+            dad.spouseId = newP.id;
+            newP.spouseId = dad.id;
+          }
+        }
+        for (const sib of getSiblingsOf(target.id)) {
+          if (!sib.motherId) sib.motherId = newP.id;
+        }
+      } else if (relationType === 'spouse') {
+        if (target.spouseId) { showToast('이미 배우자가 등록되어 있습니다.'); return null; }
+        newP.isSpouseIn = true;
+        target.spouseId = newP.id;
+        newP.spouseId = target.id;
+        for (const child of getChildrenOf(target.id)) {
+          if (newP.gender === 'M' && !child.fatherId) child.fatherId = newP.id;
+          if (newP.gender === 'F' && !child.motherId) child.motherId = newP.id;
+        }
+      } else if (relationType === 'sibling') {
+        newP.siblingGroupId = target.siblingGroupId;
+        newP.fatherId = target.fatherId;
+        newP.motherId = target.motherId;
+
+        const existingGroup = getSiblingGroupMembers(target.id);
+        const targetIdx = existingGroup.findIndex((m) => m.id === target.id);
+
+        if (info.siblingOrder === 'older') {
+          if (targetIdx > 0) {
+            const leftNeighbor = existingGroup[targetIdx - 1];
+            newP.orderIndex = (leftNeighbor.orderIndex + target.orderIndex) / 2;
+          } else {
+            newP.orderIndex = target.orderIndex - 10;
+          }
+        } else {
+          if (targetIdx >= 0 && targetIdx < existingGroup.length - 1) {
+            const rightNeighbor = existingGroup[targetIdx + 1];
+            newP.orderIndex = (target.orderIndex + rightNeighbor.orderIndex) / 2;
+          } else {
+            newP.orderIndex = target.orderIndex + 10;
+          }
+        }
+
+        if (!target.fatherId && !target.motherId) {
+          target.siblingIds = target.siblingIds || [];
+          target.siblingIds.push(newP.id);
+          newP.siblingIds.push(target.id);
+        }
+      } else if (relationType === 'child') {
+        const existingChildren = getChildrenOf(target.id);
+        if (existingChildren.length > 0) {
+          newP.siblingGroupId = existingChildren[0].siblingGroupId || generateId('sg');
+          const maxOrder = Math.max(...existingChildren.map((c) => c.orderIndex ?? 0));
+          newP.orderIndex = maxOrder + 10;
+        } else {
+          newP.siblingGroupId = generateId('sg');
+          newP.orderIndex = 0;
+        }
+
+        if (target.gender === 'M') {
+          newP.fatherId = target.id;
+          if (target.spouseId) newP.motherId = target.spouseId;
+        } else {
+          newP.motherId = target.id;
+          if (target.spouseId) newP.fatherId = target.spouseId;
+        }
+      }
+
+      familyData.push(newP);
+      if (relationType === 'sibling' || relationType === 'child') {
+        normalizeSiblingGroupOrder(newP.siblingGroupId);
+      }
+      return newP;
+    }
+
+    function confirmDeleteSelected() {
+      const p = getPerson(selectedPersonId);
+      if (!p) return;
+      openConfirmModal(
+        '인물 삭제',
+        `"${p.name}"님을 가계도에서 삭제하시겠습니까? 연결된 가족 관계 참조가 안전하게 정리됩니다.`,
+        () => deletePerson(p.id)
+      );
+    }
+
+    function deletePerson(id) {
+      const p = getPerson(id);
+      if (!p) return;
+      const oldGroupId = p.siblingGroupId;
+      familyData = familyData.filter((item) => item.id !== id);
+      for (const other of familyData) {
+        if (other.fatherId === id) other.fatherId = null;
+        if (other.motherId === id) other.motherId = null;
+        if (other.spouseId === id) other.spouseId = null;
+        if (other.siblingIds) other.siblingIds = other.siblingIds.filter((sid) => sid !== id);
+      }
+      if (p.isMe && familyData.length > 0 && !familyData.some((item) => item.isMe)) {
+        familyData[0].isMe = true;
+      }
+      if (oldGroupId) normalizeSiblingGroupOrder(oldGroupId);
+      if (compareA === id) compareA = null;
+      if (compareB === id) compareB = null;
+      selectedPersonId = null;
+      saveData();
+      renderAll(familyData.length > 0);
+      showToast(`${p.name}님을 삭제했습니다.`);
+    }
+
+    function confirmResetAll() {
+      if (familyData.length === 0) {
+        showToast('이미 비어 있는 가계도입니다.');
+        return;
+      }
+      openConfirmModal(
+        '가계도 전체 초기화',
+        '현재 입력한 모든 가족 정보와 사진을 삭제하고 처음 빈 화면으로 돌아가시겠습니까?',
+        () => {
+          familyData = [];
+          activeFilter = 'all';
+          selectedPersonId = null;
+          compareMode = false;
+          compareA = null;
+          compareB = null;
+          highlightedEdgeKeys.clear();
+          highlightedNodeIds.clear();
+          saveData();
+          renderAll(false);
+          showToast('가계도가 초기화되었습니다. 나(본인)부터 새로 시작해 보세요.');
+        }
+      );
+    }
+
+    /* =========================================================================
+       10. 전체 가족 목록 & 직업·호칭 요약 모달
+       ========================================================================= */
+    function openFamilyListModal() {
+      if (familyData.length === 0) {
+        showToast('등록된 가족이 없습니다. 먼저 나(본인)를 등록해 주세요.');
+        return;
+      }
+      document.getElementById('familyListSearchInput').value = '';
+      renderFamilyListTable();
+      document.getElementById('familyListModal').classList.remove('hidden');
+    }
+
+    function closeFamilyListModal() {
+      document.getElementById('familyListModal').classList.add('hidden');
+    }
+
+    function navigateToPersonFromList(personId) {
+      closeFamilyListModal();
+      const p = getPerson(personId);
+      if (!p) return;
+      if ((activeFilter === 'bonga' && p.familySide === 'cheoga') ||
+          (activeFilter === 'cheoga' && p.familySide === 'bonga')) {
+        activeFilter = 'all';
+      }
+      compareMode = false;
+      selectedPersonId = p.id;
+      renderAll(false);
+      centerOnPerson(p.id);
+    }
+
+    function renderFamilyListTable() {
+      const container = document.getElementById('familyListTableContainer');
+      const query = (document.getElementById('familyListSearchInput').value || '').trim().toLowerCase();
+      const me = getRootPerson();
+
+      const rows = familyData.map((p) => {
+        const kin = me ? calculateKoreanKinship(me, p) : { callTerm: '-', refTerm: '-', chonsu: '-' };
+        const sideMeta = getFamilySideMeta(p.familySide);
+        return { person: p, kin, sideMeta };
+      }).filter(({ person, kin, sideMeta }) => {
+        if (!query) return true;
+        const haystack = [
+          person.name,
+          person.job || '',
+          person.memo || '',
+          kin.callTerm,
+          kin.refTerm,
+          kin.chonsu,
+          sideMeta.label,
+        ].join(' ').toLowerCase();
+        return haystack.includes(query);
+      });
+
+      document.getElementById('familyListCountLabel').textContent = `검색 결과 ${rows.length}명 / 전체 ${familyData.length}명`;
+
+      if (rows.length === 0) {
+        container.innerHTML = `
+          <div class="py-12 text-center text-sm text-slate-400">
+            검색 조건과 일치하는 가족이 없습니다.
+          </div>
+        `;
+        return;
+      }
+
+      const tableRowsHtml = rows.map(({ person, kin, sideMeta }) => {
+        const avatar = person.photo
+          ? `<img src="${person.photo}" alt="${escapeHtml(person.name)}" class="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-slate-100" />`
+          : `<div class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-sm font-extrabold ${
+              person.isMe ? 'bg-emerald-600 text-white' : person.gender === 'M' ? 'bg-blue-100 text-blue-800' : 'bg-rose-100 text-rose-700'
+            }">${escapeHtml(getPersonInitial(person.name))}</div>`;
+
+        const jobPill = person.job
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">💼 ${escapeHtml(person.job)}</span>`
+          : `<span class="text-xs text-slate-400">-</span>`;
+
+        return `
+          <tr onclick="navigateToPersonFromList('${person.id}')" class="hover:bg-slate-50 cursor-pointer transition-colors border-b border-slate-100 last:border-b-0">
+            <td class="py-3 px-3">
+              <div class="flex items-center gap-3">
+                ${avatar}
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-extrabold text-slate-900 text-sm">${escapeHtml(person.name)}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded font-bold ${person.gender === 'M' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-600'}">${person.gender === 'M' ? '남' : '여'}</span>
+                    ${person.isMe ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-extrabold">나</span>' : ''}
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(formatBirthDisplay(person) || '생년월일 미입력')}</div>
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-3">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${sideMeta.badgeClass}">${escapeHtml(sideMeta.shortLabel)}</span>
+            </td>
+            <td class="py-3 px-3">${jobPill}</td>
+            <td class="py-3 px-3">
+              <div class="font-extrabold text-xs sm:text-sm text-slate-800">${escapeHtml(kin.callTerm)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(kin.refTerm)}</div>
+            </td>
+            <td class="py-3 px-3 text-right">
+              <span class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-bold whitespace-nowrap">${escapeHtml(kin.chonsu)}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-[11px] font-bold text-slate-500 border-b border-slate-200">
+                <th class="py-2.5 px-3">인물 · 생년월일</th>
+                <th class="py-2.5 px-3">가계</th>
+                <th class="py-2.5 px-3">직업</th>
+                <th class="py-2.5 px-3">나 기준 호칭 / 지칭</th>
+                <th class="py-2.5 px-3 text-right">촌수</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white">${tableRowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       11. JSON 백업 / 불러오기 & 고화질 PNG 내보내기 (사진·직업 포함)
+       ========================================================================= */
+    function exportJSON() {
+      if (familyData.length === 0) {
+        showToast('저장할 가족 데이터가 없습니다.');
+        return;
+      }
+      const dataStr = JSON.stringify({ version: 5, exportedAt: new Date().toISOString(), family: familyData }, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `나의_가족족보_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('가족 족보 JSON 백업 파일이 저장되었습니다.');
+    }
+
+    function triggerImportJSON() {
+      document.getElementById('jsonFileInput').value = '';
+      document.getElementById('jsonFileInput').click();
+    }
+
+    function handleImportJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const arr = Array.isArray(parsed) ? parsed : parsed.family;
+          if (!Array.isArray(arr) || arr.length === 0) {
+            showToast('올바른 가족 족보 JSON 파일이 아닙니다.');
+            return;
+          }
+          familyData = sanitizeFamilyList(arr);
+          if (!familyData.some((p) => p.isMe)) familyData[0].isMe = true;
+          saveData();
+          activeFilter = 'all';
+          selectedPersonId = null;
+          compareA = null;
+          compareB = null;
+          renderAll(true);
+          showToast(`총 ${familyData.length}명의 가족 족보를 불러왔습니다.`);
+        } catch (err) {
+          showToast('JSON 파일을 읽는 중 오류가 발생했습니다.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function buildStandaloneSVGString() {
+      const { width, height, personPos, visiblePeople } = layoutResult;
+      const linesMarkup = document.getElementById('treeSvg').innerHTML;
+
+      let defsMarkup = '';
+      let cardsMarkup = '';
+
+      const sideStroke = { bonga: '#1d4ed8', common: '#059669', cheoga: '#e11d48' };
+      const sideTitle = { bonga: '#1e40af', common: '#047857', cheoga: '#be123c' };
+      const sideAvatarBg = { bonga: '#dbeafe', common: '#d1fae5', cheoga: '#ffe4e6' };
+
+      for (const p of visiblePeople) {
+        const pos = personPos.get(p.id);
+        if (!pos) continue;
+
+        const fill = p.isMe ? '#047857' : '#ffffff';
+        const stroke = p.isMe ? '#fcd34d' : (sideStroke[p.familySide] || '#cbd5e1');
+        const nameColor = p.isMe ? '#ffffff' : '#0f172a';
+        const subColor = p.isMe ? '#d1fae5' : '#64748b';
+        const shortSide = p.isMe ? '나 · 핵심' : getFamilySideMeta(p.familySide).shortLabel;
+        const jobText = p.job ? `💼 ${p.job.slice(0, 14)}` : '직업 미입력';
+
+        const avR = 24;
+        const avCx = 36;
+        const avCy = 58;
+        const clipId = `clip_${p.id.replace(/[^a-zA-Z0-9_]/g, '')}`;
+
+        let avatarSvg = '';
+        if (p.photo) {
+          defsMarkup += `<clipPath id="${clipId}"><circle cx="${avCx}" cy="${avCy}" r="${avR}" /></clipPath>`;
+          avatarSvg = `
+            <image href="${p.photo}" xlink:href="${p.photo}" x="${avCx - avR}" y="${avCy - avR}" width="${avR * 2}" height="${avR * 2}" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid slice" />
+            <circle cx="${avCx}" cy="${avCy}" r="${avR}" fill="none" stroke="${p.isMe ? '#fcd34d' : '#e2e8f0'}" stroke-width="2" />
+          `;
+        } else {
+          const avFill = p.isMe ? 'rgba(255,255,255,0.2)' : (sideAvatarBg[p.familySide] || '#f1f5f9');
+          const avText = p.isMe ? '#ffffff' : (sideTitle[p.familySide] || '#334155');
+          avatarSvg = `
+            <circle cx="${avCx}" cy="${avCy}" r="${avR}" fill="${avFill}" stroke="${p.isMe ? '#fcd34d' : '#e2e8f0'}" stroke-width="1.5" />
+            <text x="${avCx}" y="${avCy + 6}" font-size="16" font-weight="800" text-anchor="middle" fill="${avText}">${escapeHtml(getPersonInitial(p.name))}</text>
+          `;
+        }
+
+        cardsMarkup += `
+          <g transform="translate(${pos.x}, ${pos.y})">
+            <rect width="${CARD_W}" height="${CARD_H}" rx="16" ry="16" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+            ${avatarSvg}
+            <text x="72" y="25" font-size="10.5" font-weight="800" fill="${p.isMe ? '#fde68a' : (sideTitle[p.familySide] || '#334155')}">${escapeHtml(shortSide)}</text>
+            <text x="${CARD_W - 14}" y="25" font-size="10.5" font-weight="700" text-anchor="end" fill="${subColor}">${p.gender === 'M' ? '남 ♂' : '여 ♀'}</text>
+            <text x="72" y="51" font-size="15.5" font-weight="800" fill="${nameColor}">${escapeHtml(p.name)}</text>
+            <text x="72" y="70" font-size="10.5" fill="${subColor}">${escapeHtml(formatBirthShort(p))}</text>
+            <line x1="72" y1="81" x2="${CARD_W - 14}" y2="81" stroke="${p.isMe ? 'rgba(255,255,255,0.25)' : '#f1f5f9'}" stroke-width="1"/>
+            <text x="72" y="99" font-size="10.5" font-weight="700" fill="${p.isMe ? '#fde68a' : (p.job ? '#334155' : '#94a3b8')}">${escapeHtml(jobText)}</text>
+          </g>
+        `;
+      }
+
+      const filterTitle = activeFilter === 'bonga' ? '본가(남자)' : activeFilter === 'cheoga' ? '처가(여자)' : '전체 가족';
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="font-family: 'Pretendard', 'Noto Sans KR', sans-serif;">
+  <defs>${defsMarkup}</defs>
+  <rect width="100%" height="100%" fill="#f8fafc"/>
+  <text x="40" y="52" font-size="22" font-weight="800" fill="#0f172a">나의 가족 족보 · ${escapeHtml(filterTitle)}</text>
+  ${linesMarkup}
+  ${cardsMarkup}
+</svg>`;
+    }
+
+    function exportPNG() {
+      if (familyData.length === 0) {
+        showToast('저장할 가계도가 없습니다.');
+        return;
+      }
+      const svgStr = buildStandaloneSVGString();
+      const img = new Image();
+      const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      img.onload = () => {
+        const scale = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = layoutResult.width * scale;
+        canvas.height = layoutResult.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+
+        canvas.toBlob((blob) => {
+          const pngUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = `나의_가족족보_${activeFilter}.png`;
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+          showToast('고화질 PNG 이미지가 저장되었습니다.');
+        }, 'image/png');
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast('PNG 변환 중 오류가 발생했습니다.');
+      };
+      img.src = url;
+    }
+
+    /* =========================================================================
+       12. 드롭다운, 확인 모달, 토스트 & 앱 초기화
+       ========================================================================= */
+    function toggleMoreMenu(forceState) {
+      const el = document.getElementById('moreMenuDropdown');
+      if (typeof forceState === 'boolean') el.classList.toggle('hidden', !forceState);
+      else el.classList.toggle('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('moreMenuDropdown');
+      const btn = document.getElementById('btnMoreMenu');
+      if (menu && btn && !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+    });
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      document.getElementById('confirmOkBtn').onclick = () => {
+        closeConfirmModal();
+        onConfirm();
+      };
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'bg-slate-900/92 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg transition-opacity duration-300';
+      toast.textContent = msg;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      initCanvasInteraction();
+      renderAll(familyData.length > 0);
+    });
+  </script>
+</body>
+</html>
