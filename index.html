@@ -2,7 +2,10 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="나의 가족 족보" />
   <title>나의 가족 족보 & 두 사람 한국 호칭 계산기</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -294,7 +297,7 @@
       <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 rounded-t-3xl sm:rounded-none">
         <div class="flex items-center gap-2">
           <span id="panelSideBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold">핵심가족</span>
-          <span id="panelMeBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">나 (본인)</span>
+          <span id="panelMeBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">✓ 현재 중심 인물 ('나')</span>
         </div>
         <button onclick="closeDetailPanel()" class="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-500 transition-colors" title="닫기">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -330,6 +333,16 @@
                 사진 삭제
               </button>
             </div>
+          </div>
+        </div>
+
+        <!-- 중심 인물('나') 설정 버튼 / 현재 상태 배지 -->
+        <div id="centerPersonActionArea">
+          <button id="btnSetAsCenterPerson" onclick="setCenterPerson(selectedPersonId)" class="w-full py-2.5 px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 shadow-2xs">
+            <span>⭐ 이 사람을 '나(중심)'로 설정</span>
+          </button>
+          <div id="badgeAlreadyCenterPerson" class="hidden w-full py-2.5 px-3.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold flex items-center justify-center gap-1.5">
+            <span>✓ 현재 중심 인물 ('나')</span>
           </div>
         </div>
 
@@ -613,6 +626,15 @@
        1. 전역 상태 및 레이아웃 상수
        ========================================================================= */
     const STORAGE_KEY = 'korean_family_tree_v5_complete';
+    const LEGACY_KEYS = [
+      'korean_family_tree_v5_complete',
+      'korean_family_tree_v4',
+      'korean_family_tree_v3',
+      'korean_family_tree_v2',
+      'korean_family_tree_v1',
+      'korean_family_tree_data',
+      'familyTreeData',
+    ];
 
     const CARD_W = 224;
     const CARD_H = 116;
@@ -623,44 +645,342 @@
     const CANVAS_PAD_X = 260;
     const CANVAS_PAD_Y = 120;
 
-    // 핵심 데이터 (샘플 없이 빈 배열로 시작)
+    // 핵심 데이터 (기존 로컬 데이터 자동 복구 지원)
     let familyData = [];
+    let detectedStorageKeys = new Set([STORAGE_KEY]);
     let activeFilter = 'all';        // 'all' | 'bonga' | 'cheoga'
     let selectedPersonId = null;     // 상세 패널에 열린 인물
     let genMap = new Map();          // personId -> generation number
     let layoutResult = null;
-
-    // 두 사람 호칭 계산기 상태
-    let compareMode = false;
-    let compareA = null;
-    let compareB = null;
+    let compareMode = false;         // 두 사람 호칭 확인 모드 여부
+    let compareA = null;             // 호칭 비교 인물 A ID
+    let compareB = null;             // 호칭 비교 인물 B ID
     let highlightedEdgeKeys = new Set();
     let highlightedNodeIds = new Set();
-
-    // 모달 임시 컨텍스트
-    let modalContext = {
-      mode: 'createMe',    // 'createMe' | 'relative' | 'edit'
-      targetId: null,
-      relationType: null,  // 'father' | 'mother' | 'spouse' | 'sibling' | 'child'
-      photoDataUrl: null,
-    };
-
-    // 캔버스 팬/줌 상태
+    let modalContext = { mode: 'createMe', targetId: null, relationType: null, photoDataUrl: null };
     let viewState = {
       x: 0,
       y: 0,
-      scale: 0.95,
+      scale: 1,
       isDragging: false,
+      moved: false,
       startX: 0,
       startY: 0,
-      moved: false,
     };
 
-    /* =========================================================================
-       2. 데이터 유틸리티, 서열 정규화 및 로컬 저장소
-       ========================================================================= */
     function getPerson(id) {
+      if (!id) return null;
       return familyData.find((p) => p.id === id) || null;
+    }
+
+    // 데이터 마이그레이션 및 필드 보정 (구버전 JSON / 다중 별칭 완벽 호환)
+    function sanitizeFamilyList(arr, explicitMeId = null) {
+      const sanitized = arr
+        .filter((p) => p && typeof p === 'object' && (p.id || p.name))
+        .map((p, idx) => {
+          const id = String(p.id || generateId('p'));
+          const genderRaw = String(p.gender || p.sex || 'M').toUpperCase();
+          const gender = genderRaw === 'F' || genderRaw === 'FEMALE' || genderRaw === '여' || genderRaw === '여성' ? 'F' : 'M';
+          const spouseId = p.spouseId || (Array.isArray(p.spouseIds) && p.spouseIds.length > 0 ? p.spouseIds[0] : null);
+          const rawOrder =
+            typeof p.orderIndex === 'number'
+              ? p.orderIndex
+              : typeof p.siblingOrder === 'number'
+              ? p.siblingOrder * 10
+              : typeof p.order === 'number'
+              ? p.order * 10
+              : typeof p.birthOrder === 'number'
+              ? p.birthOrder * 10
+              : idx * 10;
+
+          return {
+            ...p,
+            id,
+            name: String(p.name || '이름없음').trim(),
+            gender,
+            photo: p.photo || p.avatar || p.image || null,
+            job: typeof (p.job ?? p.occupation) === 'string' ? String(p.job ?? p.occupation).trim() : '',
+            birthDate: p.birthDate || p.birthday || p.birth || (p.birthYear ? `${p.birthYear}-01-01` : ''),
+            isLunar: Boolean(p.isLunar ?? p.lunar),
+            memo: typeof (p.memo ?? p.note) === 'string' ? String(p.memo ?? p.note).trim() : '',
+            fatherId: p.fatherId || null,
+            motherId: p.motherId || null,
+            spouseId: spouseId || null,
+            siblingIds: Array.isArray(p.siblingIds) ? p.siblingIds : [],
+            siblingGroupId: p.siblingGroupId || null,
+            orderIndex: rawOrder,
+            isMe: Boolean(p.isMe || (explicitMeId && id === explicitMeId)),
+            isSpouseIn: Boolean(p.isSpouseIn),
+            familySide: p.familySide || 'common',
+          };
+        });
+
+      const idSet = new Set(sanitized.map((p) => p.id));
+      for (const p of sanitized) {
+        if (p.fatherId && !idSet.has(p.fatherId)) p.fatherId = null;
+        if (p.motherId && !idSet.has(p.motherId)) p.motherId = null;
+        if (p.spouseId && !idSet.has(p.spouseId)) p.spouseId = null;
+        p.siblingIds = p.siblingIds.filter((sid) => idSet.has(sid));
+        if (p.spouseId) {
+          const sp = sanitized.find((o) => o.id === p.spouseId);
+          if (sp && !sp.spouseId) sp.spouseId = p.id;
+        }
+      }
+
+      if (sanitized.length > 0) {
+        const meList = sanitized.filter((p) => p.isMe);
+        if (meList.length === 0) {
+          sanitized[0].isMe = true;
+        } else if (meList.length > 1) {
+          const keepId = explicitMeId && meList.some((m) => m.id === explicitMeId) ? explicitMeId : meList[0].id;
+          sanitized.forEach((p) => {
+            p.isMe = p.id === keepId;
+          });
+        }
+      }
+
+      const parentGroupMap = new Map();
+      for (const p of sanitized) {
+        if (p.fatherId || p.motherId) {
+          const pKey = `${p.fatherId || ''}|${p.motherId || ''}`;
+          if (!parentGroupMap.has(pKey)) {
+            parentGroupMap.set(pKey, p.siblingGroupId || generateId('sg'));
+          }
+          p.siblingGroupId = parentGroupMap.get(pKey);
+        } else if (!p.siblingGroupId) {
+          const linked = sanitized.find((o) => o.siblingGroupId && p.siblingIds.includes(o.id));
+          p.siblingGroupId = linked ? linked.siblingGroupId : generateId('sg');
+        }
+      }
+      return sanitized;
+    }
+
+    function saveData() {
+      try {
+        const payload = JSON.stringify(familyData);
+        localStorage.setItem(STORAGE_KEY, payload);
+        for (const key of detectedStorageKeys) {
+          if (key === STORAGE_KEY) continue;
+          try {
+            const existingRaw = localStorage.getItem(key);
+            if (!existingRaw) continue;
+            const parsed = JSON.parse(existingRaw);
+            if (Array.isArray(parsed)) {
+              localStorage.setItem(key, payload);
+            } else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.family)) {
+              const me = getRootPerson();
+              localStorage.setItem(
+                key,
+                JSON.stringify({ ...parsed, meId: me ? me.id : null, updatedAt: new Date().toISOString(), family: familyData })
+              );
+            }
+          } catch (_) {
+            // 개별 레거시 키 동기화 실패 무시
+          }
+        }
+        return true;
+      } catch (e) {
+        console.error('저장 오류:', e);
+        showToast('브라우저 저장 용량이 부족합니다. JSON 백업을 권장합니다.');
+        return false;
+      }
+    }
+
+    function extractFamilyArrayFromParsed(parsed) {
+      if (!parsed) return null;
+      if (Array.isArray(parsed)) {
+        if (parsed.length === 0) return { list: [], meId: null };
+        if (parsed[0] && typeof parsed[0] === 'object' && ('name' in parsed[0] || 'id' in parsed[0])) {
+          return { list: parsed, meId: null };
+        }
+      } else if (typeof parsed === 'object') {
+        const arr = parsed.family || parsed.members || parsed.people || parsed.nodes || parsed.data;
+        if (Array.isArray(arr) && (arr.length === 0 || (arr[0] && typeof arr[0] === 'object' && ('name' in arr[0] || 'id' in arr[0])))) {
+          const meId = parsed.meId || parsed.rootId || parsed.selfId || parsed.centerId || null;
+          return { list: arr, meId };
+        }
+      }
+      return null;
+    }
+
+    function loadData() {
+      try {
+        const candidateKeys = new Set(LEGACY_KEYS);
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k) candidateKeys.add(k);
+        }
+
+        let bestMatch = null;
+        for (const key of candidateKeys) {
+          const raw = localStorage.getItem(key);
+          if (!raw || (raw[0] !== '[' && raw[0] !== '{')) continue;
+          try {
+            const parsed = JSON.parse(raw);
+            const extracted = extractFamilyArrayFromParsed(parsed);
+            if (extracted) {
+              detectedStorageKeys.add(key);
+              const isPrimary = key === STORAGE_KEY;
+              if (
+                !bestMatch ||
+                (isPrimary && extracted.list.length > 0) ||
+                (!bestMatch.isPrimary && extracted.list.length > bestMatch.list.length)
+              ) {
+                bestMatch = { key, isPrimary, list: extracted.list, meId: extracted.meId };
+              }
+            }
+          } catch (_) {
+            // JSON이 아닌 일반 localStorage 항목 건너뜀
+          }
+        }
+
+        if (bestMatch && bestMatch.list.length > 0) {
+          familyData = sanitizeFamilyList(bestMatch.list, bestMatch.meId);
+          saveData();
+          return;
+        }
+      } catch (e) {
+        console.warn('데이터 로드 오류:', e);
+      }
+      familyData = [];
+    }
+
+    // 중심 인물('나') 전환 시 관계 그래프를 탐색해 본가(남자) / 처가(여자) / 핵심가족 자동 재분류
+    function recalculateLineageForCenter(newMeId) {
+      const me = getPerson(newMeId);
+      if (!me) return;
+
+      const spouseId = me.spouseId && getPerson(me.spouseId) ? me.spouseId : null;
+      const sideByPersonId = new Map();
+
+      // 1) '나' 본인, 배우자, 직계 자녀 및 후손 -> 핵심가족('common')
+      sideByPersonId.set(me.id, 'common');
+      if (spouseId) sideByPersonId.set(spouseId, 'common');
+
+      const descendantQueue = [me.id];
+      if (spouseId) descendantQueue.push(spouseId);
+      const visitedDesc = new Set(descendantQueue);
+
+      while (descendantQueue.length > 0) {
+        const currId = descendantQueue.shift();
+        for (const ch of getChildrenOf(currId)) {
+          if (!visitedDesc.has(ch.id)) {
+            visitedDesc.add(ch.id);
+            sideByPersonId.set(ch.id, 'common');
+            descendantQueue.push(ch.id);
+            if (ch.spouseId && getPerson(ch.spouseId) && !visitedDesc.has(ch.spouseId)) {
+              visitedDesc.add(ch.spouseId);
+              sideByPersonId.set(ch.spouseId, 'common');
+              descendantQueue.push(ch.spouseId);
+            }
+          }
+        }
+      }
+
+      // 2) 성별에 따른 나의 직계/방계 가계 및 배우자 가계 방향 결정
+      const mySide = me.gender === 'M' ? 'bonga' : 'cheoga';
+      const spouseSide = spouseId
+        ? getPerson(spouseId).gender === 'M'
+          ? 'bonga'
+          : 'cheoga'
+        : me.gender === 'M'
+        ? 'cheoga'
+        : 'bonga';
+
+      function propagateBranch(startIds, sideLabel) {
+        const q = [...startIds];
+        while (q.length > 0) {
+          const currId = q.shift();
+          const p = getPerson(currId);
+          if (!p) continue;
+
+          const relatedIds = [];
+          if (p.fatherId) relatedIds.push(p.fatherId);
+          if (p.motherId) relatedIds.push(p.motherId);
+          if (p.spouseId) relatedIds.push(p.spouseId);
+          for (const sib of getSiblingsOf(p.id)) relatedIds.push(sib.id);
+          for (const ch of getChildrenOf(p.id)) relatedIds.push(ch.id);
+
+          for (const rId of relatedIds) {
+            if (!getPerson(rId) || sideByPersonId.has(rId)) continue;
+            sideByPersonId.set(rId, sideLabel);
+            q.push(rId);
+          }
+        }
+      }
+
+      const myBranchSeeds = [];
+      if (me.fatherId && getPerson(me.fatherId) && !sideByPersonId.has(me.fatherId)) {
+        sideByPersonId.set(me.fatherId, mySide);
+        myBranchSeeds.push(me.fatherId);
+      }
+      if (me.motherId && getPerson(me.motherId) && !sideByPersonId.has(me.motherId)) {
+        sideByPersonId.set(me.motherId, mySide);
+        myBranchSeeds.push(me.motherId);
+      }
+      for (const sib of getSiblingsOf(me.id)) {
+        if (!sideByPersonId.has(sib.id)) {
+          sideByPersonId.set(sib.id, mySide);
+          myBranchSeeds.push(sib.id);
+        }
+      }
+      propagateBranch(myBranchSeeds, mySide);
+
+      if (spouseId) {
+        const sp = getPerson(spouseId);
+        const spouseBranchSeeds = [];
+        if (sp.fatherId && getPerson(sp.fatherId) && !sideByPersonId.has(sp.fatherId)) {
+          sideByPersonId.set(sp.fatherId, spouseSide);
+          spouseBranchSeeds.push(sp.fatherId);
+        }
+        if (sp.motherId && getPerson(sp.motherId) && !sideByPersonId.has(sp.motherId)) {
+          sideByPersonId.set(sp.motherId, spouseSide);
+          spouseBranchSeeds.push(sp.motherId);
+        }
+        for (const sib of getSiblingsOf(sp.id)) {
+          if (!sideByPersonId.has(sib.id)) {
+            sideByPersonId.set(sib.id, spouseSide);
+            spouseBranchSeeds.push(sib.id);
+          }
+        }
+        propagateBranch(spouseBranchSeeds, spouseSide);
+      }
+
+      for (const p of familyData) {
+        p.isMe = p.id === me.id;
+        p.isSpouseIn = Boolean(spouseId && p.id === spouseId);
+        if (sideByPersonId.has(p.id)) {
+          p.familySide = sideByPersonId.get(p.id);
+        }
+      }
+    }
+
+    function setCenterPerson(personId) {
+      const target = getPerson(personId);
+      if (!target) return;
+      if (target.isMe) {
+        showToast(`이미 ${target.name}님이 중심 인물('나')로 설정되어 있습니다.`);
+        return;
+      }
+
+      recalculateLineageForCenter(target.id);
+      saveData();
+
+      if (
+        (activeFilter === 'bonga' && target.familySide === 'cheoga') ||
+        (activeFilter === 'cheoga' && target.familySide === 'bonga')
+      ) {
+        activeFilter = 'all';
+      }
+
+      selectedPersonId = target.id;
+      renderAll(false);
+      centerOnPerson(target.id);
+
+      if (!document.getElementById('familyListModal').classList.contains('hidden')) {
+        renderFamilyListTable();
+      }
+      showToast(`중심 인물('나')이 ${target.name}님으로 변경되었습니다.`);
     }
 
     function getRootPerson() {
@@ -704,64 +1024,6 @@
       return familyData
         .filter((other) => other.fatherId === personId || other.motherId === personId)
         .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
-    }
-
-    // 데이터 마이그레이션 및 필드 보정 (구버전 JSON 호환)
-    function sanitizeFamilyList(arr) {
-      const sanitized = arr.map((p, idx) => ({
-        ...p,
-        photo: p.photo || null,
-        job: typeof p.job === 'string' ? p.job.trim() : '',
-        birthDate: p.birthDate || (p.birthYear ? `${p.birthYear}-01-01` : ''),
-        isLunar: Boolean(p.isLunar),
-        siblingIds: Array.isArray(p.siblingIds) ? p.siblingIds : [],
-        siblingGroupId: p.siblingGroupId || null,
-        orderIndex: typeof p.orderIndex === 'number' ? p.orderIndex : (typeof p.birthOrder === 'number' ? p.birthOrder * 10 : idx * 10),
-        isSpouseIn: Boolean(p.isSpouseIn),
-        familySide: p.familySide || 'common',
-      }));
-
-      const parentGroupMap = new Map();
-      for (const p of sanitized) {
-        if (p.fatherId || p.motherId) {
-          const pKey = `${p.fatherId || ''}|${p.motherId || ''}`;
-          if (!parentGroupMap.has(pKey)) {
-            parentGroupMap.set(pKey, p.siblingGroupId || generateId('sg'));
-          }
-          p.siblingGroupId = parentGroupMap.get(pKey);
-        } else if (!p.siblingGroupId) {
-          const linked = sanitized.find((o) => o.siblingGroupId && p.siblingIds.includes(o.id));
-          p.siblingGroupId = linked ? linked.siblingGroupId : generateId('sg');
-        }
-      }
-      return sanitized;
-    }
-
-    function saveData() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(familyData));
-        return true;
-      } catch (e) {
-        console.error('저장 오류:', e);
-        showToast('브라우저 저장 용량이 부족합니다. JSON 백업을 권장합니다.');
-        return false;
-      }
-    }
-
-    function loadData() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            familyData = sanitizeFamilyList(parsed);
-            return;
-          }
-        }
-      } catch (e) {
-        console.warn('데이터 로드 오류:', e);
-      }
-      familyData = [];
     }
 
     // 240x240 정사각형 중앙 크롭 + JPEG 압축
@@ -2239,6 +2501,8 @@
       sideBadge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sideMeta.badgeClass}`;
       sideBadge.textContent = sideMeta.label;
       document.getElementById('panelMeBadge').classList.toggle('hidden', !p.isMe);
+      document.getElementById('btnSetAsCenterPerson').classList.toggle('hidden', Boolean(p.isMe));
+      document.getElementById('badgeAlreadyCenterPerson').classList.toggle('hidden', !p.isMe);
 
       // 프로필 사진
       const photoWrapper = document.getElementById('panelPhotoWrapper');
@@ -2845,6 +3109,10 @@
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">💼 ${escapeHtml(person.job)}</span>`
           : `<span class="text-xs text-slate-400">-</span>`;
 
+        const centerActionBtn = person.isMe
+          ? `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold whitespace-nowrap">✓ 중심('나')</span>`
+          : `<button type="button" onclick="event.stopPropagation(); setCenterPerson('${person.id}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold whitespace-nowrap transition-colors">⭐ 중심 설정</button>`;
+
         return `
           <tr onclick="navigateToPersonFromList('${person.id}')" class="hover:bg-slate-50 cursor-pointer transition-colors border-b border-slate-100 last:border-b-0">
             <td class="py-3 px-3">
@@ -2869,7 +3137,10 @@
               <div class="text-[11px] text-slate-500">${escapeHtml(kin.refTerm)}</div>
             </td>
             <td class="py-3 px-3 text-right">
-              <span class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-bold whitespace-nowrap">${escapeHtml(kin.chonsu)}</span>
+              <div class="flex items-center justify-end gap-1.5">
+                <span class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-bold whitespace-nowrap">${escapeHtml(kin.chonsu)}</span>
+                ${centerActionBtn}
+              </div>
             </td>
           </tr>
         `;
@@ -2884,7 +3155,7 @@
                 <th class="py-2.5 px-3">가계</th>
                 <th class="py-2.5 px-3">직업</th>
                 <th class="py-2.5 px-3">나 기준 호칭 / 지칭</th>
-                <th class="py-2.5 px-3 text-right">촌수</th>
+                <th class="py-2.5 px-3 text-right">촌수 · 중심 전환</th>
               </tr>
             </thead>
             <tbody class="bg-white">${tableRowsHtml}</tbody>
@@ -2924,13 +3195,12 @@
       reader.onload = (ev) => {
         try {
           const parsed = JSON.parse(ev.target.result);
-          const arr = Array.isArray(parsed) ? parsed : parsed.family;
-          if (!Array.isArray(arr) || arr.length === 0) {
+          const extracted = extractFamilyArrayFromParsed(parsed);
+          if (!extracted || extracted.list.length === 0) {
             showToast('올바른 가족 족보 JSON 파일이 아닙니다.');
             return;
           }
-          familyData = sanitizeFamilyList(arr);
-          if (!familyData.some((p) => p.isMe)) familyData[0].isMe = true;
+          familyData = sanitizeFamilyList(extracted.list, extracted.meId);
           saveData();
           activeFilter = 'all';
           selectedPersonId = null;
