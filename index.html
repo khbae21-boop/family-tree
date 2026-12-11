@@ -561,21 +561,9 @@
 
         <!-- 직업 (자유 입력) -->
         <div>
-      <!-- 검색 및 생존/별세 필터 바 -->
-      <div class="px-5 sm:px-6 py-3 border-b border-slate-100 bg-white flex flex-wrap items-center gap-2.5">
-        <div class="relative flex-1 min-w-[190px]">
-          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
-          </svg>
-          <input id="familyListSearchInput" type="text" oninput="renderFamilyListTable()" placeholder="이름, 직업, 호칭, 사망/별세, 가계 검색..." class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <label for="inputJob" class="block text-xs font-bold text-slate-700 mb-1.5">직업 (선택)</label>
+          <input id="inputJob" type="text" placeholder="예: 회사원, 교사, 자영업, 학생 등" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
-        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
-          <button type="button" id="listStatusAll" onclick="setFamilyListStatusFilter('all')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white transition-all">전체</button>
-          <button type="button" id="listStatusAlive" onclick="setFamilyListStatusFilter('alive')" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">생존</button>
-          <button type="button" id="listStatusDeceased" onclick="setFamilyListStatusFilter('deceased')" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">별세</button>
-        </div>
-        <div id="familyListCountLabel" class="text-xs font-bold text-slate-500 px-1">총 0명</div>
-      </div>
 
         <!-- 가계 구분 선택 -->
         <div>
@@ -619,20 +607,20 @@
           <h3 class="text-base sm:text-lg font-extrabold text-slate-900">전체 가족 목록 · 직업 & 나 기준 호칭</h3>
           <p class="text-xs text-slate-500 mt-0.5">이름, 직업, 호칭으로 검색하고 항목을 클릭하면 가계도에서 해당 인물로 바로 이동합니다.</p>
         </div>
-        <button onclick="closeFamilyListModal()" class="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-400 hover:text-slate-600">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-
-      <!-- 검색 바 -->
+      <!-- 검색 및 생존/별세 필터 바 -->
       <div class="px-5 sm:px-6 py-3 border-b border-slate-100 bg-white flex flex-wrap items-center gap-2.5">
-        <div class="relative flex-1 min-w-[200px]">
+        <div class="relative flex-1 min-w-[190px]">
           <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
           </svg>
-          <input id="familyListSearchInput" type="text" oninput="renderFamilyListTable()" placeholder="이름, 직업, 호칭, 가계(본가/처가) 검색..." class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="familyListSearchInput" type="text" oninput="renderFamilyListTable()" placeholder="이름, 직업, 호칭, 사망/별세, 가계 검색..." class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
-        <div id="familyListCountLabel" class="text-xs font-bold text-slate-500 px-2">총 0명</div>
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
+          <button type="button" id="listStatusAll" onclick="setFamilyListStatusFilter('all')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white transition-all">전체</button>
+          <button type="button" id="listStatusAlive" onclick="setFamilyListStatusFilter('alive')" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">생존</button>
+          <button type="button" id="listStatusDeceased" onclick="setFamilyListStatusFilter('deceased')" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">별세</button>
+        </div>
+        <div id="familyListCountLabel" class="text-xs font-bold text-slate-500 px-1">총 0명</div>
       </div>
 
       <!-- 목록 본문 -->
@@ -744,78 +732,16 @@
             deathLunar: Boolean(p.deathLunar ?? p.memorialLunar),
             memo: typeof (p.memo ?? p.note) === 'string' ? String(p.memo ?? p.note).trim() : '',
             fatherId: p.fatherId || null,
-    // 생년월일 / 사망일(기일) / 만 나이 / 향년 계산
-    function calcExactAge(birthStr, refDateObj) {
-      if (!birthStr) return null;
-      const parts = birthStr.split('-');
-      if (parts.length !== 3) return null;
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
-      let age = refDateObj.getFullYear() - y;
-      const before = (refDateObj.getMonth() + 1 < m) || ((refDateObj.getMonth() + 1 === m) && (refDateObj.getDate() < d));
-      if (before) age--;
-      return age >= 0 && age < 150 ? age : null;
-    }
-
-    function formatBirthDisplay(p) {
-      if (!p.birthDate) return '';
-      const parts = p.birthDate.split('-');
-      if (parts.length !== 3) return p.birthDate;
-      const lunarTag = p.isLunar ? '(음)' : '';
-      if (p.isDeceased) {
-        return `출생: ${parts[0]}.${parts[1]}.${parts[2]}${lunarTag}`;
-      }
-      const age = calcExactAge(p.birthDate, new Date());
-      const ageStr = age !== null ? ` · 만 ${age}세` : '';
-      return `${parts[0]}.${parts[1]}.${parts[2]}${lunarTag}${ageStr}`;
-    }
-
-    function formatDeathDisplay(p) {
-      if (!p.isDeceased) return '';
-      const lunarTag = p.deathLunar ? '(음)' : '';
-      let deathText = '기일 미입력';
-      let hyangnyeonStr = '';
-      if (p.deathDate) {
-        const dParts = p.deathDate.split('-');
-        if (dParts.length === 3) {
-          deathText = `${dParts[0]}.${dParts[1]}.${dParts[2]}${lunarTag}`;
-          if (p.birthDate) {
-            const bYear = parseInt(p.birthDate.split('-')[0], 10);
-            const dYear = parseInt(dParts[0], 10);
-            if (!isNaN(bYear) && !isNaN(dYear) && dYear >= bYear && dYear - bYear < 150) {
-              hyangnyeonStr = ` · 향년 ${dYear - bYear + 1}세`;
-            }
-          }
-        } else {
-          deathText = `${p.deathDate}${lunarTag}`;
-        }
-      }
-      return `별세(기일): ${deathText}${hyangnyeonStr}`;
-    }
-
-    function formatBirthShort(p) {
-      const bParts = p.birthDate ? p.birthDate.split('-') : null;
-      const bStr = bParts && bParts.length === 3
-        ? `${bParts[0]}.${bParts[1]}.${bParts[2]}${p.isLunar ? '음' : ''}`
-        : '';
-
-      if (p.isDeceased) {
-        const dParts = p.deathDate ? p.deathDate.split('-') : null;
-        const dStr = dParts && dParts.length === 3
-          ? `${dParts[0]}.${dParts[1]}.${dParts[2]}${p.deathLunar ? '음' : ''}`
-          : '별세';
-        if (bStr) return `${bStr} ~ ${dStr}`;
-        return dParts && dParts.length === 3 ? `기일 ${dStr}` : '별세 (생일 미입력)';
-      }
-
-      if (!bStr) return '생일 미입력';
-      const age = calcExactAge(p.birthDate, new Date());
-      const ageStr = age !== null ? ` (${age}세)` : '';
-      return `${bStr}${ageStr}`;
-    }
-      }
+            motherId: p.motherId || null,
+            spouseId: spouseId || null,
+            siblingIds: Array.isArray(p.siblingIds) ? p.siblingIds.map(String) : [],
+            siblingGroupId: p.siblingGroupId || null,
+            orderIndex: rawOrder,
+            familySide: ['bonga', 'common', 'cheoga'].includes(p.familySide) ? p.familySide : 'common',
+            isMe: Boolean(p.isMe || (explicitMeId && id === String(explicitMeId))),
+            isSpouseIn: Boolean(p.isSpouseIn),
+          };
+        });
 
       if (sanitized.length > 0) {
         const meList = sanitized.filter((p) => p.isMe);
@@ -1151,35 +1077,76 @@
       });
     }
 
-    // 생년월일 포맷 & 만 나이 계산
+    // 생년월일 / 사망일(기일) / 만 나이 / 향년 계산
+    function calcExactAge(birthStr, refDateObj) {
+      if (!birthStr) return null;
+      const parts = birthStr.split('-');
+      if (parts.length !== 3) return null;
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      const d = parseInt(parts[2], 10);
+      if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+      let age = refDateObj.getFullYear() - y;
+      const before = (refDateObj.getMonth() + 1 < m) || ((refDateObj.getMonth() + 1 === m) && (refDateObj.getDate() < d));
+      if (before) age--;
+      return age >= 0 && age < 150 ? age : null;
+    }
+
     function formatBirthDisplay(p) {
       if (!p.birthDate) return '';
       const parts = p.birthDate.split('-');
       if (parts.length !== 3) return p.birthDate;
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      const today = new Date();
-      let age = today.getFullYear() - y;
-      const beforeBirthday = (today.getMonth() + 1 < m) || ((today.getMonth() + 1 === m) && (today.getDate() < d));
-      if (beforeBirthday) age--;
       const lunarTag = p.isLunar ? '(음)' : '';
-      const ageStr = age >= 0 && age < 150 ? ` · 만 ${age}세` : '';
+      if (p.isDeceased) {
+        return `출생: ${parts[0]}.${parts[1]}.${parts[2]}${lunarTag}`;
+      }
+      const age = calcExactAge(p.birthDate, new Date());
+      const ageStr = age !== null ? ` · 만 ${age}세` : '';
       return `${parts[0]}.${parts[1]}.${parts[2]}${lunarTag}${ageStr}`;
     }
 
+    function formatDeathDisplay(p) {
+      if (!p.isDeceased) return '';
+      const lunarTag = p.deathLunar ? '(음)' : '';
+      let deathText = '기일 미입력';
+      let hyangnyeonStr = '';
+      if (p.deathDate) {
+        const dParts = p.deathDate.split('-');
+        if (dParts.length === 3) {
+          deathText = `${dParts[0]}.${dParts[1]}.${dParts[2]}${lunarTag}`;
+          if (p.birthDate) {
+            const bYear = parseInt(p.birthDate.split('-')[0], 10);
+            const dYear = parseInt(dParts[0], 10);
+            if (!isNaN(bYear) && !isNaN(dYear) && dYear >= bYear && dYear - bYear < 150) {
+              hyangnyeonStr = ` · 향년 ${dYear - bYear + 1}세`;
+            }
+          }
+        } else {
+          deathText = `${p.deathDate}${lunarTag}`;
+        }
+      }
+      return `별세(기일): ${deathText}${hyangnyeonStr}`;
+    }
+
     function formatBirthShort(p) {
-      if (!p.birthDate) return '생일 미입력';
-      const parts = p.birthDate.split('-');
-      if (parts.length !== 3) return p.birthDate;
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      const today = new Date();
-      let age = today.getFullYear() - y;
-      if ((today.getMonth() + 1 < m) || ((today.getMonth() + 1 === m) && (today.getDate() < d))) age--;
-      const ageStr = age >= 0 && age < 150 ? ` (${age}세)` : '';
-      return `${parts[0]}.${parts[1]}.${parts[2]}${p.isLunar ? '음' : ''}${ageStr}`;
+      const bParts = p.birthDate ? p.birthDate.split('-') : null;
+      const bStr = bParts && bParts.length === 3
+        ? `${bParts[0]}.${bParts[1]}.${bParts[2]}${p.isLunar ? '음' : ''}`
+        : '';
+
+      if (p.isDeceased) {
+        const dParts = p.deathDate ? p.deathDate.split('-') : null;
+        const dStr = dParts && dParts.length === 3
+          ? `${dParts[0]}.${dParts[1]}.${dParts[2]}${p.deathLunar ? '음' : ''}`
+          : '별세';
+        if (bStr) return `${bStr} ~ ${dStr}`;
+        return dParts && dParts.length === 3 ? `기일 ${dStr}` : '별세 (생일 미입력)';
+      }
+
+      if (!bStr) return '생일 미입력';
+      const age = calcExactAge(p.birthDate, new Date());
+      const ageStr = age !== null ? ` (${age}세)` : '';
+      return `${bStr}${ageStr}`;
     }
 
     // a가 b보다 손위인지 판별 (같은 형제 그룹이면 orderIndex 우선, 그 외 생년월일 비교)
