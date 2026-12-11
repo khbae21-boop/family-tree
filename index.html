@@ -319,9 +319,11 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 flex-wrap">
               <h2 id="panelName" class="text-xl font-extrabold text-slate-900 truncate">-</h2>
+              <span id="panelDeceasedBadge" class="hidden text-[11px] px-2 py-0.5 rounded-md font-extrabold bg-slate-800 text-slate-100 border border-slate-700">별세 (故)</span>
               <span id="panelGenderBadge" class="text-[11px] px-2 py-0.5 rounded-md font-bold">남성</span>
             </div>
             <p id="panelBirthInfo" class="text-xs text-slate-500 mt-1">생년월일 미입력</p>
+            <p id="panelDeathInfo" class="hidden text-xs text-slate-600 font-semibold mt-0.5">기일 미입력</p>
             <div id="panelJobRow" class="mt-1.5 flex items-center gap-1.5">
               <span id="panelJobBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">💼 직업 미입력</span>
             </div>
@@ -535,11 +537,45 @@
           <input id="inputBirthDate" type="date" max="2035-12-31" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
 
+        <!-- 사망 여부(별세) & 사망일(기일) -->
+        <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <label for="inputIsDeceased" class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="inputIsDeceased" type="checkbox" onchange="toggleDeceasedFields()" class="w-4 h-4 rounded text-slate-800 focus:ring-slate-600" />
+              <span class="text-xs font-extrabold text-slate-800">사망 여부 (별세 / 작고)</span>
+            </label>
+            <span id="deceasedStatusTag" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">생존</span>
+          </div>
+
+          <div id="deathDateFieldsWrapper" class="hidden pt-2 border-t border-slate-200/80 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="inputDeathDate" class="text-xs font-bold text-slate-700">사망일 / 기일 (선택)</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-600">
+                <input id="inputDeathLunar" type="checkbox" class="rounded text-slate-700 focus:ring-slate-500" />
+                <span>음력 (기일)</span>
+              </label>
+            </div>
+            <input id="inputDeathDate" type="date" max="2035-12-31" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-600" />
+          </div>
+        </div>
+
         <!-- 직업 (자유 입력) -->
         <div>
-          <label for="inputJob" class="block text-xs font-bold text-slate-700 mb-1.5">직업 (선택)</label>
-          <input id="inputJob" type="text" placeholder="예: 소프트웨어 개발자, 교사, 자영업, 대학생 등" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      <!-- 검색 및 생존/별세 필터 바 -->
+      <div class="px-5 sm:px-6 py-3 border-b border-slate-100 bg-white flex flex-wrap items-center gap-2.5">
+        <div class="relative flex-1 min-w-[190px]">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
+          </svg>
+          <input id="familyListSearchInput" type="text" oninput="renderFamilyListTable()" placeholder="이름, 직업, 호칭, 사망/별세, 가계 검색..." class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </div>
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
+          <button type="button" id="listStatusAll" onclick="setFamilyListStatusFilter('all')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white transition-all">전체</button>
+          <button type="button" id="listStatusAlive" onclick="setFamilyListStatusFilter('alive')" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">생존</button>
+          <button type="button" id="listStatusDeceased" onclick="setFamilyListStatusFilter('deceased')" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">별세</button>
+        </div>
+        <div id="familyListCountLabel" class="text-xs font-bold text-slate-500 px-1">총 0명</div>
+      </div>
 
         <!-- 가계 구분 선택 -->
         <div>
@@ -649,6 +685,7 @@
     let familyData = [];
     let detectedStorageKeys = new Set([STORAGE_KEY]);
     let activeFilter = 'all';        // 'all' | 'bonga' | 'cheoga'
+    let listStatusFilter = 'all';    // 'all' | 'alive' | 'deceased'
     let selectedPersonId = null;     // 상세 패널에 열린 인물
     let genMap = new Map();          // personId -> generation number
     let layoutResult = null;
@@ -701,30 +738,83 @@
             photo: p.photo || p.avatar || p.image || null,
             job: typeof (p.job ?? p.occupation) === 'string' ? String(p.job ?? p.occupation).trim() : '',
             birthDate: p.birthDate || p.birthday || p.birth || (p.birthYear ? `${p.birthYear}-01-01` : ''),
-            isLunar: Boolean(p.isLunar ?? p.lunar),
+            isLunar: Boolean(p.isLunar ?? p.birthLunar ?? p.lunar),
+            isDeceased: Boolean(p.isDeceased ?? p.deceased ?? p.deathDate ?? p.deathDay),
+            deathDate: p.deathDate || p.deathDay || p.memorialDate || '',
+            deathLunar: Boolean(p.deathLunar ?? p.memorialLunar),
             memo: typeof (p.memo ?? p.note) === 'string' ? String(p.memo ?? p.note).trim() : '',
             fatherId: p.fatherId || null,
-            motherId: p.motherId || null,
-            spouseId: spouseId || null,
-            siblingIds: Array.isArray(p.siblingIds) ? p.siblingIds : [],
-            siblingGroupId: p.siblingGroupId || null,
-            orderIndex: rawOrder,
-            isMe: Boolean(p.isMe || (explicitMeId && id === explicitMeId)),
-            isSpouseIn: Boolean(p.isSpouseIn),
-            familySide: p.familySide || 'common',
-          };
-        });
+    // 생년월일 / 사망일(기일) / 만 나이 / 향년 계산
+    function calcExactAge(birthStr, refDateObj) {
+      if (!birthStr) return null;
+      const parts = birthStr.split('-');
+      if (parts.length !== 3) return null;
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      const d = parseInt(parts[2], 10);
+      if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+      let age = refDateObj.getFullYear() - y;
+      const before = (refDateObj.getMonth() + 1 < m) || ((refDateObj.getMonth() + 1 === m) && (refDateObj.getDate() < d));
+      if (before) age--;
+      return age >= 0 && age < 150 ? age : null;
+    }
 
-      const idSet = new Set(sanitized.map((p) => p.id));
-      for (const p of sanitized) {
-        if (p.fatherId && !idSet.has(p.fatherId)) p.fatherId = null;
-        if (p.motherId && !idSet.has(p.motherId)) p.motherId = null;
-        if (p.spouseId && !idSet.has(p.spouseId)) p.spouseId = null;
-        p.siblingIds = p.siblingIds.filter((sid) => idSet.has(sid));
-        if (p.spouseId) {
-          const sp = sanitized.find((o) => o.id === p.spouseId);
-          if (sp && !sp.spouseId) sp.spouseId = p.id;
+    function formatBirthDisplay(p) {
+      if (!p.birthDate) return '';
+      const parts = p.birthDate.split('-');
+      if (parts.length !== 3) return p.birthDate;
+      const lunarTag = p.isLunar ? '(음)' : '';
+      if (p.isDeceased) {
+        return `출생: ${parts[0]}.${parts[1]}.${parts[2]}${lunarTag}`;
+      }
+      const age = calcExactAge(p.birthDate, new Date());
+      const ageStr = age !== null ? ` · 만 ${age}세` : '';
+      return `${parts[0]}.${parts[1]}.${parts[2]}${lunarTag}${ageStr}`;
+    }
+
+    function formatDeathDisplay(p) {
+      if (!p.isDeceased) return '';
+      const lunarTag = p.deathLunar ? '(음)' : '';
+      let deathText = '기일 미입력';
+      let hyangnyeonStr = '';
+      if (p.deathDate) {
+        const dParts = p.deathDate.split('-');
+        if (dParts.length === 3) {
+          deathText = `${dParts[0]}.${dParts[1]}.${dParts[2]}${lunarTag}`;
+          if (p.birthDate) {
+            const bYear = parseInt(p.birthDate.split('-')[0], 10);
+            const dYear = parseInt(dParts[0], 10);
+            if (!isNaN(bYear) && !isNaN(dYear) && dYear >= bYear && dYear - bYear < 150) {
+              hyangnyeonStr = ` · 향년 ${dYear - bYear + 1}세`;
+            }
+          }
+        } else {
+          deathText = `${p.deathDate}${lunarTag}`;
         }
+      }
+      return `별세(기일): ${deathText}${hyangnyeonStr}`;
+    }
+
+    function formatBirthShort(p) {
+      const bParts = p.birthDate ? p.birthDate.split('-') : null;
+      const bStr = bParts && bParts.length === 3
+        ? `${bParts[0]}.${bParts[1]}.${bParts[2]}${p.isLunar ? '음' : ''}`
+        : '';
+
+      if (p.isDeceased) {
+        const dParts = p.deathDate ? p.deathDate.split('-') : null;
+        const dStr = dParts && dParts.length === 3
+          ? `${dParts[0]}.${dParts[1]}.${dParts[2]}${p.deathLunar ? '음' : ''}`
+          : '별세';
+        if (bStr) return `${bStr} ~ ${dStr}`;
+        return dParts && dParts.length === 3 ? `기일 ${dStr}` : '별세 (생일 미입력)';
+      }
+
+      if (!bStr) return '생일 미입력';
+      const age = calcExactAge(p.birthDate, new Date());
+      const ageStr = age !== null ? ` (${age}세)` : '';
+      return `${bStr}${ageStr}`;
+    }
       }
 
       if (sanitized.length > 0) {
@@ -2250,6 +2340,22 @@
           divider: 'border-white/20',
         };
       }
+      if (person.isDeceased) {
+        const sideBorder = person.familySide === 'cheoga'
+          ? 'border-l-rose-400'
+          : person.familySide === 'bonga'
+          ? 'border-l-blue-500'
+          : 'border-l-slate-500';
+        return {
+          card: `bg-slate-100/95 border-slate-300 hover:border-slate-500 shadow-sm hover:shadow-md border-l-4 ${sideBorder}`,
+          name: 'text-slate-700',
+          sub: 'text-slate-500',
+          sideBadge: 'bg-slate-200/90 text-slate-700 border border-slate-300',
+          jobBadge: 'bg-slate-200/70 text-slate-600 border border-slate-300/80',
+          avatarBg: 'bg-slate-200 text-slate-700 ring-2 ring-slate-300',
+          divider: 'border-slate-200',
+        };
+      }
       if (person.familySide === 'cheoga') {
         return {
           card: 'bg-white border-rose-200 hover:border-rose-400 shadow-sm hover:shadow-md border-l-4 border-l-rose-500',
@@ -2328,8 +2434,12 @@
           ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${p.isMe ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'}">남 ♂</span>`
           : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${p.isMe ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-600'}">여 ♀</span>`;
 
+        const deceasedPill = p.isDeceased
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${p.isMe ? 'bg-slate-900/60 text-slate-100' : 'bg-slate-700 text-white'}">별세</span>`
+          : '';
+
         const avatarHtml = p.photo
-          ? `<img src="${p.photo}" alt="${escapeHtml(p.name)}" class="w-12 h-12 rounded-full object-cover shrink-0 shadow-xs ${p.isMe ? 'ring-2 ring-amber-300' : 'ring-2 ring-slate-100'}" />`
+          ? `<img src="${p.photo}" alt="${escapeHtml(p.name)}" class="w-12 h-12 rounded-full object-cover shrink-0 shadow-xs ${p.isDeceased ? 'grayscale opacity-90' : ''} ${p.isMe ? 'ring-2 ring-amber-300' : 'ring-2 ring-slate-100'}" />`
           : `<div class="w-12 h-12 rounded-full shrink-0 flex items-center justify-center text-base font-extrabold shadow-xs ${st.avatarBg}">${escapeHtml(getPersonInitial(p.name))}</div>`;
 
         const abBadge = isA
@@ -2342,16 +2452,21 @@
           ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold max-w-full truncate ${st.jobBadge}">💼 ${escapeHtml(p.job)}</span>`
           : `<span class="text-[10px] opacity-60 ${st.sub}">직업 미입력</span>`;
 
+        const namePrefix = p.isDeceased ? '<span class="text-xs font-bold opacity-75 mr-0.5">故</span>' : '';
+
         card.innerHTML = `
           ${abBadge}
           ${avatarHtml}
           <div class="min-w-0 flex-1 flex flex-col justify-between h-full py-0.5">
             <div class="flex items-center justify-between gap-1">
-              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${st.sideBadge}">${p.isMe ? '나 · 핵심' : escapeHtml(sideMeta.shortLabel)}</span>
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${st.sideBadge}">${p.isMe ? '나 · 핵심' : escapeHtml(sideMeta.shortLabel)}</span>
+                ${deceasedPill}
+              </div>
               ${genderBadge}
             </div>
             <div class="text-[15px] font-extrabold truncate leading-tight ${st.name}">
-              ${escapeHtml(p.name)}
+              ${namePrefix}${escapeHtml(p.name)}
             </div>
             <div class="text-[10px] truncate ${st.sub}">
               ${escapeHtml(formatBirthShort(p))}
@@ -2508,11 +2623,13 @@
       const photoWrapper = document.getElementById('panelPhotoWrapper');
       if (p.photo) {
         photoWrapper.className = 'w-20 h-20 rounded-full overflow-hidden flex items-center justify-center shadow-md ring-4 ring-slate-100 bg-slate-100';
-        photoWrapper.innerHTML = `<img src="${p.photo}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover" />`;
+        photoWrapper.innerHTML = `<img src="${p.photo}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover ${p.isDeceased ? 'grayscale opacity-90' : ''}" />`;
         document.getElementById('btnRemovePanelPhoto').classList.remove('hidden');
       } else {
         const bg = p.isMe
           ? 'bg-emerald-600 text-white'
+          : p.isDeceased
+          ? 'bg-slate-200 text-slate-700'
           : p.gender === 'M'
           ? 'bg-blue-100 text-blue-800'
           : 'bg-rose-100 text-rose-700';
@@ -2521,13 +2638,22 @@
         document.getElementById('btnRemovePanelPhoto').classList.add('hidden');
       }
 
-      document.getElementById('panelName').textContent = p.name;
+      document.getElementById('panelName').textContent = p.isDeceased ? `故 ${p.name}` : p.name;
+      document.getElementById('panelDeceasedBadge').classList.toggle('hidden', !p.isDeceased);
       const gBadge = document.getElementById('panelGenderBadge');
       gBadge.textContent = p.gender === 'M' ? '남성 (♂)' : '여성 (♀)';
       gBadge.className = `text-[11px] px-2 py-0.5 rounded-md font-bold ${
         p.gender === 'M' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-600'
       }`;
       document.getElementById('panelBirthInfo').textContent = formatBirthDisplay(p) || '생년월일 미입력';
+
+      const deathInfoEl = document.getElementById('panelDeathInfo');
+      if (p.isDeceased) {
+        deathInfoEl.textContent = formatDeathDisplay(p);
+        deathInfoEl.classList.remove('hidden');
+      } else {
+        deathInfoEl.classList.add('hidden');
+      }
 
       const jobBadge = document.getElementById('panelJobBadge');
       if (p.job) {
@@ -2681,6 +2807,19 @@
       return el ? el.value : fallback;
     }
 
+    function toggleDeceasedFields() {
+      const isDeceased = document.getElementById('inputIsDeceased').checked;
+      document.getElementById('deathDateFieldsWrapper').classList.toggle('hidden', !isDeceased);
+      const tag = document.getElementById('deceasedStatusTag');
+      if (isDeceased) {
+        tag.textContent = '별세 (故)';
+        tag.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-white';
+      } else {
+        tag.textContent = '생존';
+        tag.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700';
+      }
+    }
+
     function openCreateMeModal() {
       modalContext = { mode: 'createMe', targetId: null, relationType: null, photoDataUrl: null };
       document.getElementById('modalTitle').textContent = '나(본인) 등록하고 시작하기';
@@ -2690,6 +2829,10 @@
       document.getElementById('inputName').value = '';
       document.getElementById('inputBirthDate').value = '';
       document.getElementById('inputIsLunar').checked = false;
+      document.getElementById('inputIsDeceased').checked = false;
+      document.getElementById('inputDeathDate').value = '';
+      document.getElementById('inputDeathLunar').checked = false;
+      toggleDeceasedFields();
       document.getElementById('inputJob').value = '';
       document.getElementById('inputMemo').value = '';
       document.getElementById('modalPhotoInput').value = '';
@@ -2719,7 +2862,7 @@
           ? '손윗사람은 왼쪽, 손아래사람은 오른쪽에 배치됩니다.'
           : relationType === 'spouse'
           ? '배우자는 본인 바로 옆에 배치되며 형제 서열 위치는 유지됩니다.'
-          : '이름, 성별, 생년월일, 직업 등을 직접 입력해 주세요.';
+          : '이름, 성별, 생년월일, 사망 여부, 직업 등을 직접 입력해 주세요.';
 
       document.getElementById('siblingOrderWrapper').classList.toggle('hidden', relationType !== 'sibling');
       setFormRadio('siblingOrder', 'older');
@@ -2727,6 +2870,10 @@
       document.getElementById('inputName').value = '';
       document.getElementById('inputBirthDate').value = '';
       document.getElementById('inputIsLunar').checked = false;
+      document.getElementById('inputIsDeceased').checked = false;
+      document.getElementById('inputDeathDate').value = '';
+      document.getElementById('inputDeathLunar').checked = false;
+      toggleDeceasedFields();
       document.getElementById('inputJob').value = '';
       document.getElementById('inputMemo').value = '';
       document.getElementById('modalPhotoInput').value = '';
@@ -2764,6 +2911,10 @@
       document.getElementById('inputName').value = target.name;
       document.getElementById('inputBirthDate').value = target.birthDate || '';
       document.getElementById('inputIsLunar').checked = Boolean(target.isLunar);
+      document.getElementById('inputIsDeceased').checked = Boolean(target.isDeceased);
+      document.getElementById('inputDeathDate').value = target.deathDate || '';
+      document.getElementById('inputDeathLunar').checked = Boolean(target.deathLunar);
+      toggleDeceasedFields();
       document.getElementById('inputJob').value = target.job || '';
       document.getElementById('inputMemo').value = target.memo || '';
       document.getElementById('modalPhotoInput').value = '';
@@ -2786,6 +2937,9 @@
       const gender = getFormRadio('gender', 'M');
       const birthDate = document.getElementById('inputBirthDate').value || '';
       const isLunar = document.getElementById('inputIsLunar').checked;
+      const isDeceased = document.getElementById('inputIsDeceased').checked;
+      const deathDate = isDeceased ? (document.getElementById('inputDeathDate').value || '') : '';
+      const deathLunar = isDeceased ? document.getElementById('inputDeathLunar').checked : false;
       const job = document.getElementById('inputJob').value.trim();
       const familySide = getFormRadio('familySide', 'common');
       const memo = document.getElementById('inputMemo').value.trim();
@@ -2798,6 +2952,9 @@
           gender,
           birthDate,
           isLunar,
+          isDeceased,
+          deathDate,
+          deathLunar,
           job,
           familySide,
           memo,
@@ -2827,6 +2984,9 @@
           p.gender = gender;
           p.birthDate = birthDate;
           p.isLunar = isLunar;
+          p.isDeceased = isDeceased;
+          p.deathDate = deathDate;
+          p.deathLunar = deathLunar;
           p.job = job;
           p.familySide = familySide;
           p.memo = memo;
@@ -2842,7 +3002,7 @@
       if (modalContext.mode === 'relative') {
         const siblingOrder = getFormRadio('siblingOrder', 'older');
         const newPerson = addPersonRelativeTo(modalContext.targetId, modalContext.relationType, {
-          name, gender, birthDate, isLunar, job, familySide, memo, photo, siblingOrder,
+          name, gender, birthDate, isLunar, isDeceased, deathDate, deathLunar, job, familySide, memo, photo, siblingOrder,
         });
         closePersonModal();
         if (newPerson) {
@@ -2871,6 +3031,9 @@
         gender: info.gender,
         birthDate: info.birthDate || '',
         isLunar: Boolean(info.isLunar),
+        isDeceased: Boolean(info.isDeceased),
+        deathDate: info.isDeceased ? (info.deathDate || '') : '',
+        deathLunar: info.isDeceased ? Boolean(info.deathLunar) : false,
         job: info.job || '',
         familySide: info.familySide || 'common',
         memo: info.memo || '',
@@ -3036,13 +3199,29 @@
     /* =========================================================================
        10. 전체 가족 목록 & 직업·호칭 요약 모달
        ========================================================================= */
+    function setFamilyListStatusFilter(status) {
+      listStatusFilter = status;
+      const btnMap = {
+        all: document.getElementById('listStatusAll'),
+        alive: document.getElementById('listStatusAlive'),
+        deceased: document.getElementById('listStatusDeceased'),
+      };
+      for (const [key, btn] of Object.entries(btnMap)) {
+        if (!btn) continue;
+        btn.className = key === status
+          ? 'px-2.5 py-1 rounded-lg bg-slate-900 text-white transition-all'
+          : 'px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all';
+      }
+      renderFamilyListTable();
+    }
+
     function openFamilyListModal() {
       if (familyData.length === 0) {
         showToast('등록된 가족이 없습니다. 먼저 나(본인)를 등록해 주세요.');
         return;
       }
       document.getElementById('familyListSearchInput').value = '';
-      renderFamilyListTable();
+      setFamilyListStatusFilter('all');
       document.getElementById('familyListModal').classList.remove('hidden');
     }
 
@@ -3074,9 +3253,13 @@
         const sideMeta = getFamilySideMeta(p.familySide);
         return { person: p, kin, sideMeta };
       }).filter(({ person, kin, sideMeta }) => {
+        if (listStatusFilter === 'alive' && person.isDeceased) return false;
+        if (listStatusFilter === 'deceased' && !person.isDeceased) return false;
         if (!query) return true;
         const haystack = [
           person.name,
+          person.isDeceased ? '사망 별세 고인 故 작고' : '생존',
+          person.deathDate || '',
           person.job || '',
           person.memo || '',
           kin.callTerm,
@@ -3100,31 +3283,40 @@
 
       const tableRowsHtml = rows.map(({ person, kin, sideMeta }) => {
         const avatar = person.photo
-          ? `<img src="${person.photo}" alt="${escapeHtml(person.name)}" class="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-slate-100" />`
+          ? `<img src="${person.photo}" alt="${escapeHtml(person.name)}" class="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-slate-100 ${person.isDeceased ? 'grayscale opacity-90' : ''}" />`
           : `<div class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-sm font-extrabold ${
-              person.isMe ? 'bg-emerald-600 text-white' : person.gender === 'M' ? 'bg-blue-100 text-blue-800' : 'bg-rose-100 text-rose-700'
+              person.isMe ? 'bg-emerald-600 text-white' : person.isDeceased ? 'bg-slate-200 text-slate-700' : person.gender === 'M' ? 'bg-blue-100 text-blue-800' : 'bg-rose-100 text-rose-700'
             }">${escapeHtml(getPersonInitial(person.name))}</div>`;
 
         const jobPill = person.job
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">💼 ${escapeHtml(person.job)}</span>`
           : `<span class="text-xs text-slate-400">-</span>`;
 
+        const deceasedBadge = person.isDeceased
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-white font-extrabold">별세</span>`
+          : '';
+
+        const dateLine = person.isDeceased
+          ? `${escapeHtml(formatBirthDisplay(person) || '출생 미입력')} · ${escapeHtml(formatDeathDisplay(person))}`
+          : escapeHtml(formatBirthDisplay(person) || '생년월일 미입력');
+
         const centerActionBtn = person.isMe
           ? `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold whitespace-nowrap">✓ 중심('나')</span>`
           : `<button type="button" onclick="event.stopPropagation(); setCenterPerson('${person.id}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold whitespace-nowrap transition-colors">⭐ 중심 설정</button>`;
 
         return `
-          <tr onclick="navigateToPersonFromList('${person.id}')" class="hover:bg-slate-50 cursor-pointer transition-colors border-b border-slate-100 last:border-b-0">
+          <tr onclick="navigateToPersonFromList('${person.id}')" class="hover:bg-slate-50 cursor-pointer transition-colors border-b border-slate-100 last:border-b-0 ${person.isDeceased ? 'bg-slate-50/60' : ''}">
             <td class="py-3 px-3">
               <div class="flex items-center gap-3">
                 ${avatar}
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-extrabold text-slate-900 text-sm">${escapeHtml(person.name)}</span>
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-extrabold text-slate-900 text-sm">${person.isDeceased ? '故 ' : ''}${escapeHtml(person.name)}</span>
+                    ${deceasedBadge}
                     <span class="text-[10px] px-1.5 py-0.5 rounded font-bold ${person.gender === 'M' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-600'}">${person.gender === 'M' ? '남' : '여'}</span>
                     ${person.isMe ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-extrabold">나</span>' : ''}
                   </div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(formatBirthDisplay(person) || '생년월일 미입력')}</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${dateLine}</div>
                 </div>
               </div>
             </td>
@@ -3230,11 +3422,12 @@
         const pos = personPos.get(p.id);
         if (!pos) continue;
 
-        const fill = p.isMe ? '#047857' : '#ffffff';
-        const stroke = p.isMe ? '#fcd34d' : (sideStroke[p.familySide] || '#cbd5e1');
-        const nameColor = p.isMe ? '#ffffff' : '#0f172a';
+        const fill = p.isMe ? '#047857' : p.isDeceased ? '#f1f5f9' : '#ffffff';
+        const stroke = p.isMe ? '#fcd34d' : p.isDeceased ? '#64748b' : (sideStroke[p.familySide] || '#cbd5e1');
+        const nameColor = p.isMe ? '#ffffff' : p.isDeceased ? '#334155' : '#0f172a';
         const subColor = p.isMe ? '#d1fae5' : '#64748b';
-        const shortSide = p.isMe ? '나 · 핵심' : getFamilySideMeta(p.familySide).shortLabel;
+        const shortSide = p.isMe ? '나 · 핵심' : `${getFamilySideMeta(p.familySide).shortLabel}${p.isDeceased ? ' · 별세' : ''}`;
+        const displayName = p.isDeceased ? `故 ${p.name}` : p.name;
         const jobText = p.job ? `💼 ${p.job.slice(0, 14)}` : '직업 미입력';
 
         const avR = 24;
@@ -3245,15 +3438,16 @@
         let avatarSvg = '';
         if (p.photo) {
           defsMarkup += `<clipPath id="${clipId}"><circle cx="${avCx}" cy="${avCy}" r="${avR}" /></clipPath>`;
+          const grayStyle = p.isDeceased ? 'style="filter: grayscale(100%);"' : '';
           avatarSvg = `
-            <image href="${p.photo}" xlink:href="${p.photo}" x="${avCx - avR}" y="${avCy - avR}" width="${avR * 2}" height="${avR * 2}" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid slice" />
-            <circle cx="${avCx}" cy="${avCy}" r="${avR}" fill="none" stroke="${p.isMe ? '#fcd34d' : '#e2e8f0'}" stroke-width="2" />
+            <image href="${p.photo}" xlink:href="${p.photo}" x="${avCx - avR}" y="${avCy - avR}" width="${avR * 2}" height="${avR * 2}" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid slice" ${grayStyle} />
+            <circle cx="${avCx}" cy="${avCy}" r="${avR}" fill="none" stroke="${p.isMe ? '#fcd34d' : p.isDeceased ? '#94a3b8' : '#e2e8f0'}" stroke-width="2" />
           `;
         } else {
-          const avFill = p.isMe ? 'rgba(255,255,255,0.2)' : (sideAvatarBg[p.familySide] || '#f1f5f9');
-          const avText = p.isMe ? '#ffffff' : (sideTitle[p.familySide] || '#334155');
+          const avFill = p.isMe ? 'rgba(255,255,255,0.2)' : p.isDeceased ? '#e2e8f0' : (sideAvatarBg[p.familySide] || '#f1f5f9');
+          const avText = p.isMe ? '#ffffff' : p.isDeceased ? '#475569' : (sideTitle[p.familySide] || '#334155');
           avatarSvg = `
-            <circle cx="${avCx}" cy="${avCy}" r="${avR}" fill="${avFill}" stroke="${p.isMe ? '#fcd34d' : '#e2e8f0'}" stroke-width="1.5" />
+            <circle cx="${avCx}" cy="${avCy}" r="${avR}" fill="${avFill}" stroke="${p.isMe ? '#fcd34d' : p.isDeceased ? '#94a3b8' : '#e2e8f0'}" stroke-width="1.5" />
             <text x="${avCx}" y="${avCy + 6}" font-size="16" font-weight="800" text-anchor="middle" fill="${avText}">${escapeHtml(getPersonInitial(p.name))}</text>
           `;
         }
@@ -3262,11 +3456,11 @@
           <g transform="translate(${pos.x}, ${pos.y})">
             <rect width="${CARD_W}" height="${CARD_H}" rx="16" ry="16" fill="${fill}" stroke="${stroke}" stroke-width="2" />
             ${avatarSvg}
-            <text x="72" y="25" font-size="10.5" font-weight="800" fill="${p.isMe ? '#fde68a' : (sideTitle[p.familySide] || '#334155')}">${escapeHtml(shortSide)}</text>
+            <text x="72" y="25" font-size="10.5" font-weight="800" fill="${p.isMe ? '#fde68a' : p.isDeceased ? '#475569' : (sideTitle[p.familySide] || '#334155')}">${escapeHtml(shortSide)}</text>
             <text x="${CARD_W - 14}" y="25" font-size="10.5" font-weight="700" text-anchor="end" fill="${subColor}">${p.gender === 'M' ? '남 ♂' : '여 ♀'}</text>
-            <text x="72" y="51" font-size="15.5" font-weight="800" fill="${nameColor}">${escapeHtml(p.name)}</text>
+            <text x="72" y="51" font-size="15.5" font-weight="800" fill="${nameColor}">${escapeHtml(displayName)}</text>
             <text x="72" y="70" font-size="10.5" fill="${subColor}">${escapeHtml(formatBirthShort(p))}</text>
-            <line x1="72" y1="81" x2="${CARD_W - 14}" y2="81" stroke="${p.isMe ? 'rgba(255,255,255,0.25)' : '#f1f5f9'}" stroke-width="1"/>
+            <line x1="72" y1="81" x2="${CARD_W - 14}" y2="81" stroke="${p.isMe ? 'rgba(255,255,255,0.25)' : '#e2e8f0'}" stroke-width="1"/>
             <text x="72" y="99" font-size="10.5" font-weight="700" fill="${p.isMe ? '#fde68a' : (p.job ? '#334155' : '#94a3b8')}">${escapeHtml(jobText)}</text>
           </g>
         `;
